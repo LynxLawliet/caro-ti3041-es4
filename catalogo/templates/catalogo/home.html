@@ -1,0 +1,306 @@
+{% extends 'catalogo/base.html' %}
+{% load static %}
+
+{% block title %}{{ contenido.marca }} | Soluciones para proyectos{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'catalogo/css/home.css' %}?v=2.4">
+{% endblock %}
+
+{% block content %}
+    <!-- 5. Hero con diseño consolidado y jerarquía limpia -->
+    <section class="hero">
+        <div class="hero-trama" aria-hidden="true"></div>
+        <div class="contenedor hero-grid">
+            <div class="hero-contenido">
+                <p class="etiqueta-seccion">
+                    <span class="etiqueta-punto" aria-hidden="true"></span>
+                    {{ contenido.home_etiqueta }}
+                </p>
+                <h1 class="titulo-pagina">{{ contenido.home_titulo }}</h1>
+                <p class="bajada hero-texto">{{ contenido.home_descripcion|linebreaksbr }}</p>
+
+                <!-- Dos acciones principales -->
+                <div class="hero-acciones">
+                    <a class="boton-detalle" href="{% url 'lista' %}">
+                        {{ contenido.home_cta }} <span aria-hidden="true">→</span>
+                    </a>
+                    <a class="boton-secundario-home" href="{% url 'carrito' %}">Ver carrito / Cotización</a>
+                </div>
+
+                <div class="hero-estadisticas" aria-label="Resumen del catálogo">
+                    <div class="estadistica">
+                        <strong>{{ total_productos }}+</strong>
+                        <span>Productos disponibles</span>
+                    </div>
+                    <div class="estadistica">
+                        <strong>{{ categorias|length }}</strong>
+                        <span>Categorías técnicas</span>
+                    </div>
+                    <div class="estadistica">
+                        <strong>100%</strong>
+                        <span>Para tus proyectos</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panel de productos destacados a la derecha -->
+            <aside class="hero-panel" aria-labelledby="productos-destacados-titulo">
+                <div class="panel-encabezado">
+                    <div>
+                        <span class="panel-sobrelinea">Selección recomendada</span>
+                        <h2 id="productos-destacados-titulo">Productos destacados</h2>
+                    </div>
+                    <span class="panel-icono" aria-hidden="true">★</span>
+                </div>
+                <div class="productos-destacados">
+                    {% for producto in productos_destacados %}
+                        <a class="mini-producto" href="{% url 'detalle' producto.id %}">
+                            <span class="producto-imagen">
+                                <img
+                                    src="{% if producto.imagen_url %}{{ producto.imagen_url }}{% else %}{% static 'catalogo/img/logo-caro-kahn.jpg' %}{% endif %}"
+                                    alt="Foto de {{ producto.nombre }}"
+                                    loading="lazy"
+                                    onerror="this.onerror=null;this.src='{% static 'catalogo/img/logo-caro-kahn.jpg' %}';">
+                            </span>
+                            <span class="producto-info">
+                                <span class="producto-categoria">{{ producto.categoria }}</span>
+                                <strong>{{ producto.nombre }}</strong>
+                                <span class="producto-precio">${{ producto.precio|floatformat:0 }}</span>
+                            </span>
+                            <span class="producto-flecha" aria-hidden="true">↗</span>
+                        </a>
+                    {% empty %}
+                        <p class="productos-vacios">Pronto encontrarás aquí una selección de nuestros productos.</p>
+                    {% endfor %}
+                </div>
+                <a class="panel-enlace" href="{% url 'lista' %}">Ver todo el catálogo <span aria-hidden="true">→</span></a>
+            </aside>
+        </div>
+    </section>
+
+    <div class="landing-content">
+        <!-- Carrusel de productos -->
+        {% if productos_carrusel %}
+        <section id="carrusel" class="carrusel-banda" aria-roledescription="carrusel" aria-labelledby="carrusel-titulo">
+        <div class="contenedor seccion carrusel-seccion" data-carrusel>
+            <div class="encabezado-seccion">
+                <div>
+                    <p class="etiqueta-seccion">Descubre nuestro catálogo</p>
+                    <h2 id="carrusel-titulo">Productos para cada trabajo</h2>
+                </div>
+                <div class="carrusel-controles">
+                    <button type="button" class="carrusel-boton" data-carrusel-prev aria-label="Productos anteriores">←</button>
+                    <button type="button" class="carrusel-boton" data-carrusel-next aria-label="Productos siguientes">→</button>
+                </div>
+            </div>
+
+            <div class="carrusel-viewport" data-carrusel-viewport tabindex="0" aria-live="off">
+                <ul class="carrusel-pista" role="list">
+                    {% for producto in productos_carrusel %}
+                        <li class="carrusel-slide" aria-roledescription="diapositiva" aria-label="{{ forloop.counter }} de {{ productos_carrusel|length }}">
+                            <a class="carrusel-card" href="{% url 'detalle' producto.id %}">
+                                <span class="carrusel-imagen">
+                                    <img
+                                        src="{% if producto.imagen_url %}{{ producto.imagen_url }}{% else %}{% static 'catalogo/img/logo-caro-kahn.jpg' %}{% endif %}"
+                                        alt="Foto de {{ producto.nombre }}"
+                                        loading="lazy"
+                                        onerror="this.onerror=null;this.src='{% static 'catalogo/img/logo-caro-kahn.jpg' %}';">
+                                </span>
+                                <span class="carrusel-info">
+                                    <span class="carrusel-categoria">{{ producto.categoria }}</span>
+                                    <strong>{{ producto.nombre }}</strong>
+                                    <span class="carrusel-precio">${{ producto.precio|floatformat:0 }}</span>
+                                </span>
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <div class="carrusel-pie">
+                <div class="carrusel-puntos" data-carrusel-puntos></div>
+                <button type="button" class="carrusel-boton carrusel-pausa" data-carrusel-pausa aria-pressed="false">Pausar</button>
+            </div>
+        </div>
+        </section>
+        {% endif %}
+
+        <!-- 6. Sección de categorías con tarjetas consistentes e íconos circulares -->
+        <section id="categorias" class="contenedor seccion seccion-categorias" aria-labelledby="categorias-titulo">
+            <div class="encabezado-seccion">
+                <div>
+                    <p class="etiqueta-seccion">Encuentra lo que buscas</p>
+                    <h2 id="categorias-titulo">Soluciones por categoría</h2>
+                </div>
+                <a class="enlace-seccion" href="{% url 'lista' %}">Explorar catálogo <span aria-hidden="true">→</span></a>
+            </div>
+
+            <div class="grilla-categorias">
+                {% for categoria in categorias %}
+                    <a class="categoria-card category-card categoria-card--{{ categoria.estilo }}" href="{% url 'lista' %}?categoria={{ categoria.nombre|urlencode }}#catalogo">
+                        <div class="category-card__icon categoria-icono" aria-hidden="true">
+                            {{ categoria.icono }}
+                        </div>
+                        <div class="category-card__content categoria-texto">
+                            <h3>{{ categoria.nombre }}</h3>
+                            <span class="conteo-productos">{{ categoria.cantidad }} producto{{ categoria.cantidad|pluralize:"s" }}</span>
+                        </div>
+                        <span class="category-card__arrow categoria-flecha" aria-hidden="true">→</span>
+                    </a>
+                {% empty %}
+                    <p class="estado-vacio">Estamos preparando nuestras categorías. Vuelve pronto.</p>
+                {% endfor %}
+            </div>
+        </section>
+
+        <!-- Sección de beneficios / servicios -->
+        <section id="beneficios" class="beneficios-seccion" aria-labelledby="beneficios-titulo">
+            <div class="contenedor seccion">
+                <div class="encabezado-seccion encabezado-beneficios">
+                    <div>
+                        <p class="etiqueta-seccion">{{ contenido.home_beneficios_etiqueta }}</p>
+                        <h2 id="beneficios-titulo">{{ contenido.home_beneficios_titulo }}</h2>
+                    </div>
+                    <p class="beneficios-intro">Todo lo esencial para construir, reparar y mantener, en un solo lugar.</p>
+                </div>
+
+                <div class="beneficios-grid">
+                    <article class="beneficio">
+                        <span class="beneficio-icono" aria-hidden="true">📦</span>
+                        <span class="beneficio-numero">01</span>
+                        <h3>{{ contenido.beneficio_1_titulo }}</h3>
+                        <p>{{ contenido.beneficio_1_descripcion|linebreaksbr }}</p>
+                    </article>
+                    <article class="beneficio">
+                        <span class="beneficio-icono" aria-hidden="true">🛡️</span>
+                        <span class="beneficio-numero">02</span>
+                        <h3>{{ contenido.beneficio_2_titulo }}</h3>
+                        <p>{{ contenido.beneficio_2_descripcion|linebreaksbr }}</p>
+                    </article>
+                    <article class="beneficio">
+                        <span class="beneficio-icono" aria-hidden="true">⚡</span>
+                        <span class="beneficio-numero">03</span>
+                        <h3>{{ contenido.beneficio_3_titulo }}</h3>
+                        <p>{{ contenido.beneficio_3_descripcion|linebreaksbr }}</p>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- Llamada a la acción final -->
+        <section class="contenedor cta-section" aria-labelledby="cta-titulo">
+            <div class="cta-copy">
+                <p class="etiqueta-seccion">{{ contenido.home_cta_etiqueta }}</p>
+                <h2 id="cta-titulo">{{ contenido.home_cta_titulo }}</h2>
+            </div>
+            <a class="boton-detalle" href="{% url 'lista' %}">Ir al catálogo <span aria-hidden="true">→</span></a>
+            <span class="cta-decoracion" aria-hidden="true">CK</span>
+        </section>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var raiz = document.querySelector('[data-carrusel]');
+    if (!raiz) return;
+    var vista = raiz.querySelector('[data-carrusel-viewport]');
+    var slides = vista.querySelectorAll('.carrusel-slide');
+    var prev = raiz.querySelector('[data-carrusel-prev]');
+    var next = raiz.querySelector('[data-carrusel-next]');
+    var cont = raiz.querySelector('[data-carrusel-puntos]');
+    var btnPausa = raiz.querySelector('[data-carrusel-pausa]');
+    var reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var pagina = 0, paginas = 1, puntos = [];
+    var pausado = false, enHover = false, temporizador = null;
+    var INTERVALO = 3500; // avanza una tarjeta cada 3,5 s
+
+    function porVista() {
+        var ancho = slides[0].getBoundingClientRect().width || 1;
+        return Math.max(1, Math.floor(vista.clientWidth / ancho + 0.05));
+    }
+    function paso() {
+        var a = slides[0].getBoundingClientRect(), b = slides[1] && slides[1].getBoundingClientRect();
+        return b ? b.left - a.left : a.width;
+    }
+    function construirPuntos() {
+        paginas = Math.max(1, Math.ceil(slides.length / porVista()));
+        cont.innerHTML = '';
+        puntos = [];
+        for (var i = 0; i < paginas; i++) {
+            var p = document.createElement('button');
+            p.type = 'button';
+            p.className = 'carrusel-punto';
+            p.setAttribute('aria-label', 'Ir al grupo ' + (i + 1) + ' de ' + paginas);
+            (function (n) { p.addEventListener('click', function () { ir(n, true); }); })(i);
+            cont.appendChild(p);
+            puntos.push(p);
+        }
+        cont.style.display = paginas > 1 ? '' : 'none';
+        actualizar();
+    }
+    function actualizar() {
+        var max = vista.scrollWidth - vista.clientWidth;
+        var alFinal = vista.scrollLeft >= max - 2;
+        pagina = alFinal ? paginas - 1 : Math.min(paginas - 1, Math.round(vista.scrollLeft / (paso() * porVista())));
+        puntos.forEach(function (p, i) {
+            if (i === pagina) p.setAttribute('aria-current', 'true'); else p.removeAttribute('aria-current');
+        });
+        prev.disabled = vista.scrollLeft <= 2;
+        next.disabled = alFinal;
+    }
+    function ir(n, manual) {
+        n = Math.max(0, Math.min(paginas - 1, n));
+        vista.scrollTo({ left: n * paso() * porVista(), behavior: reducido ? 'auto' : 'smooth' });
+        if (manual) reiniciar();
+    }
+    function siguiente(manual) {
+        var max = vista.scrollWidth - vista.clientWidth;
+        if (vista.scrollLeft >= max - 2) ir(0, manual); else ir(pagina + 1, manual);
+    }
+    // Ciclo automático: avanza de a una tarjeta y vuelve al inicio al llegar al final
+    function avanzarUna() {
+        var max = vista.scrollWidth - vista.clientWidth;
+        if (max <= 2) return;
+        var destino = vista.scrollLeft >= max - 2 ? 0 : Math.min(max, vista.scrollLeft + paso());
+        vista.scrollTo({ left: destino, behavior: reducido ? 'auto' : 'smooth' });
+    }
+    function reiniciar() {
+        clearInterval(temporizador);
+        if (!pausado && !enHover && vista.scrollWidth > vista.clientWidth + 2) temporizador = setInterval(avanzarUna, INTERVALO);
+    }
+    function marcarPausa() {
+        btnPausa.textContent = pausado ? 'Reanudar' : 'Pausar';
+        btnPausa.setAttribute('aria-pressed', pausado ? 'true' : 'false');
+        vista.setAttribute('aria-live', pausado ? 'polite' : 'off');
+    }
+
+    prev.addEventListener('click', function () { ir(pagina - 1, true); });
+    next.addEventListener('click', function () { siguiente(true); });
+    btnPausa.addEventListener('click', function () { pausado = !pausado; marcarPausa(); reiniciar(); });
+    vista.addEventListener('scroll', function () { window.requestAnimationFrame(actualizar); }, { passive: true });
+    raiz.addEventListener('mouseenter', function () { enHover = true; reiniciar(); });
+    raiz.addEventListener('mouseleave', function () { enHover = false; reiniciar(); });
+    // Solo se pausa por foco si se navega con teclado (un clic con el mouse no debe detener el ciclo)
+    raiz.addEventListener('focusin', function (e) {
+        if (e.target.matches && e.target.matches(':focus-visible')) { enHover = true; reiniciar(); }
+    });
+    raiz.addEventListener('focusout', function () { enHover = false; reiniciar(); });
+    raiz.addEventListener('touchstart', function () { clearInterval(temporizador); }, { passive: true });
+    raiz.addEventListener('touchend', function () { setTimeout(reiniciar, 4000); }, { passive: true });
+    vista.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight') { e.preventDefault(); ir(pagina + 1, true); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); ir(pagina - 1, true); }
+    });
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) clearInterval(temporizador); else reiniciar();
+    });
+    window.addEventListener('resize', construirPuntos);
+
+    construirPuntos();
+    marcarPausa();
+    reiniciar();
+})();
+</script>
+{% endblock %}

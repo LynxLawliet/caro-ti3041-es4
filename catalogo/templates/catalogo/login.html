@@ -1,0 +1,136 @@
+{% extends 'catalogo/base.html' %}
+{% load static %}
+
+{% block title %}{% if modo == 'registro' %}Crear cuenta{% else %}Iniciar sesión{% endif %} | Ferretería Caro-Kahn{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'catalogo/css/login.css' %}?v=2.1">
+{% endblock %}
+
+{% block content %}
+    <section class="contenedor pagina-formulario" aria-labelledby="titulo-login">
+        <p class="etiqueta-seccion">
+            <span class="etiqueta-punto" aria-hidden="true"></span>
+            Acceso a cotizaciones
+        </p>
+        <h1 id="titulo-login" class="titulo-pagina">
+            {% if modo == 'registro' %}Crear una cuenta{% else %}Iniciar sesión{% endif %}
+        </h1>
+        <p class="bajada">
+            {% if modo == 'registro' %}
+                Crea una cuenta para guardar tus cotizaciones temporales y solicitar disponibilidad de stock.
+            {% else %}
+                Accede a tu cotización temporal y administra tus solicitudes de materiales.
+            {% endif %}
+        </p>
+
+        <!-- 11. Nota sobre cotización temporal en acceso -->
+        <div class="banner-cotizacion" role="note" style="margin-top: 1rem; margin-bottom: 0;">
+            <span class="banner-cotizacion-icono" aria-hidden="true">ℹ</span>
+            <div>
+                <strong>¿Para qué sirve tu cuenta?</strong> Permite conservar tus productos seleccionados en cotización temporal durante tu sesión y agilizar el contacto con nuestro equipo comercial.
+            </div>
+        </div>
+
+        <form class="formulario-sesion" method="post" novalidate id="formulario-auth">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.GET.next }}">
+
+            <div class="encabezado-formulario">
+                <span class="icono-sesion" aria-hidden="true">👤</span>
+                <div>
+                    <h2>{% if modo == 'registro' %}Registro de usuario{% else %}Acceso al sistema{% endif %}</h2>
+                    <p>{% if modo == 'registro' %}Solo solicitamos un nombre, tu correo y una clave de acceso.{% else %}Ingresa tus credenciales de usuario.{% endif %}</p>
+                </div>
+            </div>
+
+            <!-- Campo Usuario -->
+            <div class="form-field">
+                <label for="usuario">Nombre de usuario</label>
+                <input id="usuario"
+                       name="usuario"
+                       type="text"
+                       maxlength="80"
+                       autocomplete="username"
+                       placeholder="Ej. ana.ingenieria"
+                       aria-describedby="usuario-help"
+                       value="{{ valores.usuario|default:'' }}"
+                       required
+                       autofocus>
+                <p id="usuario-help" class="form-field__help">Tu identificador para gestionar cotizaciones y compras.</p>
+            </div>
+
+            {% if modo == 'registro' %}
+                <!-- Campo Correo electrónico -->
+                <div class="form-field">
+                    <label for="correo">Correo electrónico</label>
+                    <input id="correo"
+                           name="correo"
+                           type="email"
+                           maxlength="254"
+                           autocomplete="email"
+                           inputmode="email"
+                           placeholder="ejemplo@correo.cl"
+                           aria-describedby="correo-help"
+                           value="{{ valores.correo|default:'' }}"
+                           required>
+                    <p id="correo-help" class="form-field__help">Lo usaremos para enviarte respuestas a tus consultas y cotizaciones.</p>
+                </div>
+            {% endif %}
+
+            <!-- Campo Clave de Acceso (antes 'Contraseña temporal') -->
+            <div class="form-field">
+                <label for="contrasena">Clave de acceso</label>
+                <input id="contrasena"
+                       name="contrasena"
+                       type="password"
+                       minlength="4"
+                       autocomplete="{% if modo == 'registro' %}new-password{% else %}current-password{% endif %}"
+                       placeholder="Mínimo 4 caracteres"
+                       aria-describedby="contrasena-help"
+                       required>
+                <p id="contrasena-help" class="form-field__help">Introduce una clave segura de al menos 4 caracteres.</p>
+            </div>
+
+            {% if modo == 'registro' %}
+                <!-- Confirmar Clave -->
+                <div class="form-field">
+                    <label for="confirmacion">Confirmar clave de acceso</label>
+                    <input id="confirmacion"
+                           name="confirmacion"
+                           type="password"
+                           minlength="4"
+                           autocomplete="new-password"
+                           placeholder="Repite tu clave"
+                           aria-describedby="confirmacion-help"
+                           required>
+                    <p id="confirmacion-help" class="form-field__help">Asegúrate de que ambas claves coincidan exactamente.</p>
+                </div>
+            {% endif %}
+
+            <button class="boton-detalle boton-sesion button button--primary" type="submit" id="btn-enviar-auth">
+                {% if modo == 'registro' %}Crear cuenta y comenzar cotización{% else %}Iniciar sesión{% endif %}
+            </button>
+        </form>
+
+        <p class="cambio-acceso">
+            {% if modo == 'registro' %}
+                ¿Ya tienes una cuenta registrada?
+                <a href="{% url 'login' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">Iniciar sesión aquí</a>
+            {% else %}
+                ¿Aún no tienes cuenta para cotizar?
+                <a href="{% url 'registro' %}{% if request.GET.next %}?next={{ request.GET.next|urlencode }}{% endif %}">Registrarme ahora</a>
+            {% endif %}
+        </p>
+    </section>
+
+    <script>
+        document.getElementById('formulario-auth')?.addEventListener('submit', function() {
+            const btn = document.getElementById('btn-enviar-auth');
+            if (btn) {
+                btn.textContent = 'Procesando...';
+                btn.style.opacity = '0.85';
+            }
+        });
+    </script>
+{% endblock %}

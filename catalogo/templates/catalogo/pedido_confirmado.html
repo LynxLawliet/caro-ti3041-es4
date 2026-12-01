@@ -1,0 +1,49 @@
+{% extends 'catalogo/base.html' %}
+{% load static %}
+
+{% block title %}Cotización y Pedido Confirmados | Ferretería Caro-Kahn{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'catalogo/css/carrito.css' %}?v=2.1">
+{% endblock %}
+
+{% block content %}
+    <section class="contenedor confirmacion-pedido" aria-labelledby="titulo-pedido">
+        <div class="marca-confirmacion" aria-hidden="true">✓</div>
+        <p class="etiqueta-seccion">
+            <span class="etiqueta-punto" aria-hidden="true"></span>
+            Reserva temporal confirmada
+        </p>
+        <h1 id="titulo-pedido" class="titulo-pagina">¡Cotización confirmada con éxito!</h1>
+        <p class="bajada">
+            Estimado/a <strong>{{ request.session.usuario_ficticio }}</strong>, tus materiales y herramientas han sido reservados en tu sesión para esta simulación de compra y cotización.
+        </p>
+
+        {% if items_carrito %}
+            <div class="resumen-pedido" role="region" aria-label="Resumen de la orden">
+                <div style="padding: 0.75rem 0; border-bottom: 1px solid var(--color-border); font-size: 0.85rem; font-weight: 700; color: var(--color-text-muted); text-transform: uppercase;">
+                    Detalle de los materiales reservados
+                </div>
+                {% for item in items_carrito %}
+                    <div class="linea-pedido">
+                        <span>{{ item.nombre }} &times; {{ item.cantidad }} unidad{{ item.cantidad|pluralize }}</span>
+                        <strong>${{ item.subtotal|floatformat:0 }}</strong>
+                    </div>
+                {% endfor %}
+                <div class="total-pedido">
+                    <span>Total valorizado</span>
+                    <strong>${{ total_carrito|floatformat:0 }}</strong>
+                </div>
+            </div>
+        {% endif %}
+
+        <div class="acciones-confirmacion">
+            <a class="boton-detalle button button--primary" href="{% url 'lista' %}">
+                Volver al catálogo técnico <span aria-hidden="true">→</span>
+            </a>
+            <a class="boton-secundario button button--secondary" href="{% url 'carrito' %}">
+                Ver carrito / Cotización
+            </a>
+        </div>
+    </section>
+{% endblock %}

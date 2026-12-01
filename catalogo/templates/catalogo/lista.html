@@ -1,0 +1,413 @@
+{% extends 'catalogo/base.html' %}
+{% load static %}
+
+{% block title %}{{ contenido.catalogo_titulo }} | {{ contenido.marca }}{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'catalogo/css/catalogo.css' %}?v=2.1">
+{% endblock %}
+
+{% block content %}
+    <!-- Hero del Catálogo -->
+    <section class="catalogo-hero">
+        <div class="catalogo-hero-contenido">
+            <p class="etiqueta-seccion">Ferretería Caro-Kahn · Catálogo Técnico</p>
+            <h1>{{ contenido.lista_hero_titulo }}</h1>
+            <p>{{ contenido.lista_hero_descripcion|linebreaksbr }}</p>
+            <a href="#catalogo" class="cta-catalogo">Explorar productos y cotizar <span aria-hidden="true">↓</span></a>
+        </div>
+    </section>
+
+    <!-- Beneficios del Catálogo -->
+    <section class="beneficios-catalogo" aria-label="Beneficios de comprar en Caro-Kahn">
+        <div class="contenedor grid-beneficios-catalogo">
+            <article class="beneficio-catalogo">
+                <span class="icono-beneficio" aria-hidden="true">👷‍♂️</span>
+                <h2>Asesoría técnica</h2>
+                <p>Información clara para elegir la solución adecuada para cada trabajo.</p>
+            </article>
+            <article class="beneficio-catalogo">
+                <span class="icono-beneficio" aria-hidden="true">📦</span>
+                <h2>Stock visible</h2>
+                <p>Consulta la disponibilidad real de cada producto antes de cotizar.</p>
+            </article>
+            <article class="beneficio-catalogo">
+                <span class="icono-beneficio" aria-hidden="true">🚚</span>
+                <h2>Cotización simple</h2>
+                <p>Agrega unidades al carrito o gestiona tu compra directa al instante.</p>
+            </article>
+            <article class="beneficio-catalogo">
+                <span class="icono-beneficio" aria-hidden="true">🛡️</span>
+                <h2>Calidad garantizada</h2>
+                <p>Materiales y herramientas seleccionados para obra y uso exigente.</p>
+            </article>
+        </div>
+    </section>
+
+    <!-- Sección Principal de Catálogo -->
+    <section id="catalogo-seccion" class="contenedor catalogo-seccion" aria-labelledby="titulo-catalogo">
+        <div class="encabezado-catalogo">
+            <p class="etiqueta-seccion">{{ contenido.catalogo_etiqueta }}</p>
+            <h1 id="titulo-catalogo" class="titulo-pagina">{{ contenido.catalogo_titulo }}</h1>
+            <p class="bajada">{{ contenido.catalogo_descripcion }}</p>
+        </div>
+
+        <!-- 11. Banner informativo: Cotización temporal -->
+        <div class="banner-cotizacion" role="note">
+            <span class="banner-cotizacion-icono" aria-hidden="true">ℹ</span>
+            <div>
+                <strong>Cotización temporal:</strong> Tu selección se guarda temporalmente en tu sesión para que puedas preparar, comparar y confirmar una cotización de materiales sin costo ni compromiso.
+            </div>
+        </div>
+
+        <!-- 9. Filtros rediseñados del Catálogo -->
+        <section class="filtros-catalogo filtro-dinamico" aria-labelledby="titulo-filtro-dinamico">
+            <div class="filtros-header">
+                <h2 id="titulo-filtro-dinamico">
+                    <span aria-hidden="true">⚙</span> Filtrar y ordenar catálogo
+                </h2>
+                <button id="limpiar-filtros" class="button button--secondary button--small boton-secundario" type="button">
+                    Limpiar filtros
+                </button>
+            </div>
+
+            <div class="controles-filtro">
+                <div class="filtro-item">
+                    <label for="filtro-categoria">Categoría</label>
+                    <select id="filtro-categoria" name="categoria">
+                        <option value="todas">Todas las categorías</option>
+                        {% for categoria in categorias %}
+                            <option value="{{ categoria }}"{% if categoria == categoria_seleccionada %} selected{% endif %}>{{ categoria }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="filtro-item">
+                    <label for="filtro-precio">Precio máximo</label>
+                    <input id="filtro-precio" type="number" min="0" step="500" placeholder="Ej. 50000">
+                </div>
+
+                <div class="filtro-item">
+                    <label for="filtro-orden">Ordenar por</label>
+                    <select id="filtro-orden" name="orden">
+                        <option value="relevancia">Relevancia / Predeterminado</option>
+                        <option value="precio-asc">Precio: menor a mayor</option>
+                        <option value="precio-desc">Precio: mayor a menor</option>
+                        <option value="nombre-asc">Nombre: A - Z</option>
+                        <option value="stock-desc">Mayor stock disponible</option>
+                    </select>
+                </div>
+
+                <div class="filtro-item">
+                    <label class="visually-hidden">Disponibilidad</label>
+                    <label class="filtro-checkbox" for="filtro-disponibilidad">
+                        <input id="filtro-disponibilidad" type="checkbox">
+                        <span>Solo con stock disponible</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Etiquetas de filtros activos -->
+            <div id="tags-filtros-activos" class="tags-filtros-activos" aria-label="Filtros aplicados" hidden>
+                <!-- Generados dinámicamente con JavaScript -->
+            </div>
+        </section>
+
+        <!-- Resumen del catálogo -->
+        <div class="resumen-panel" aria-label="Resumen del catálogo">
+            <div class="resumen-panel__info">
+                <p id="resultado-filtro" class="resultado-filtro" aria-live="polite">
+                    Mostrando <strong id="conteo-mostrados">{{ total_registros }}</strong> de <strong>{{ total_registros }}</strong> productos ({{ productos_con_stock }} con stock disponible)
+                </p>
+                {% if busqueda %}
+                    <p>Búsqueda activa: <strong>“{{ busqueda }}”</strong> <a href="{% url 'lista' %}#catalogo" style="color: var(--color-danger); margin-left: 0.5rem; text-decoration: underline;">Quitar</a></p>
+                {% endif %}
+            </div>
+            <div class="resumen-panel__acciones">
+                {% if request.user.is_authenticated and request.user.is_staff %}
+                    <a class="button button--primary button--small boton-agregar-producto" href="{% url 'crear_producto' %}">
+                        <span aria-hidden="true">+</span> Agregar nuevo producto
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- 7. Grid de Productos -->
+        <div id="catalogo" class="grid-productos product-grid">
+            {% for producto in productos %}
+                <article class="tarjeta-producto product-card {% if producto.stock == 0 %}agotado{% endif %}"
+                         data-id="{{ producto.id }}"
+                         data-nombre="{{ producto.nombre|lower }}"
+                         data-categoria="{{ producto.categoria|lower }}"
+                         data-categoria-exacta="{{ producto.categoria }}"
+                         data-precio="{{ producto.precio }}"
+                         data-stock="{{ producto.stock }}">
+                    
+                    <!-- Imagen con proporción fija y borde inferior amarillo -->
+                    <div class="product-card__image imagen-producto-contenedor">
+                        <img class="imagen-producto"
+                             src="{% if producto.imagen_url %}{{ producto.imagen_url }}{% else %}{% static 'catalogo/img/logo-caro-kahn.jpg' %}{% endif %}"
+                             alt="Fotografía técnica de {{ producto.nombre }}"
+                             loading="lazy"
+                             onerror="this.onerror=null;this.src='{% static 'catalogo/img/logo-caro-kahn.jpg' %}';">
+                    </div>
+
+                    <!-- Cuerpo de la tarjeta -->
+                    <div class="product-card__body">
+                        <span class="categoria product-card__category">{{ producto.categoria }}</span>
+                        <h2><a href="{% url 'detalle' producto.id %}">{{ producto.nombre }}</a></h2>
+
+                        {% if producto.descripcion %}
+                            <p class="descripcion-producto product-card__description">{{ producto.descripcion|linebreaksbr }}</p>
+                        {% endif %}
+
+                        <!-- Precio destacado -->
+                        <p class="precio product-card__price">${{ producto.precio|floatformat:0 }}</p>
+
+                        <!-- 8. Componente de estado de stock -->
+                        {% if producto.stock == 0 %}
+                            <span class="stock stock--out alerta-stock">
+                                <span class="stock-dot" aria-hidden="true">✕</span> Agotado
+                            </span>
+                        {% elif producto.stock < 5 %}
+                            <span class="stock stock--low">
+                                <span class="stock-dot" aria-hidden="true">▲</span> Pocas unidades ({{ producto.stock }} disp.)
+                            </span>
+                        {% else %}
+                            <span class="stock stock--available stock-disponible">
+                                <span class="stock-dot" aria-hidden="true">●</span> Disponible: {{ producto.stock }} unid.
+                            </span>
+                        {% endif %}
+
+                        <!-- Acciones alineadas al pie -->
+                        <div class="acciones-producto">
+                            <div class="acciones-enlaces">
+                                <a class="boton-detalle" href="{% url 'detalle' producto.id %}">Ver detalle</a>
+                                {% if request.session.usuario_ficticio and producto.stock > 0 %}
+                                    <form method="post" action="{% url 'comprar' producto.id %}">
+                                        {% csrf_token %}
+                                        <div class="control-compra control-compra-directa">
+                                            <div class="campo-cantidad visually-hidden">
+                                                <label class="etiqueta-cantidad" for="cantidad-compra-{{ producto.id }}">Cantidad</label>
+                                                <input id="cantidad-compra-{{ producto.id }}" name="cantidad" type="number" min="1" max="{{ producto.stock }}" value="1" required>
+                                            </div>
+                                            <button class="boton-comprar button button--dark button--small" type="submit">Comprar</button>
+                                        </div>
+                                    </form>
+                                {% endif %}
+                            </div>
+
+                            {% if producto.stock > 0 %}
+                                <form method="post" action="{% url 'agregar_al_carrito' producto.id %}">
+                                    {% csrf_token %}
+                                    <div class="control-compra">
+                                        <div class="campo-cantidad">
+                                            <label class="etiqueta-cantidad visually-hidden" for="cantidad-{{ producto.id }}">Cantidad</label>
+                                            <input id="cantidad-{{ producto.id }}" name="cantidad" type="number" min="1" max="{{ producto.stock }}" value="1" title="Unidades a agregar" required>
+                                        </div>
+                                        <button class="boton-secundario boton-agregar-carrito" type="submit">Agregar al carrito</button>
+                                    </div>
+                                </form>
+                            {% endif %}
+
+                            <!-- Acciones de gestión de producto para administradores (Editar / Eliminar) -->
+                            {% if request.user.is_authenticated and request.user.is_staff %}
+                                <div class="acciones-crud">
+                                    <a class="boton-crud boton-editar button button--secondary button--small" href="{% url 'editar_producto' producto.id %}" title="Editar {{ producto.nombre }}">
+                                        Editar
+                                    </a>
+                                    <a class="boton-crud boton-eliminar button button--danger button--small" href="{% url 'eliminar_producto' producto.id %}" title="Eliminar {{ producto.nombre }}">
+                                        Eliminar
+                                    </a>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                </article>
+            {% empty %}
+                <p class="mensaje-vacio" role="status">No hay productos disponibles actualmente en el catálogo.</p>
+            {% endfor %}
+        </div>
+
+        <!-- Estado vacío cuando los filtros no devuelven resultados -->
+        <p id="sin-resultados-filtro" class="mensaje-vacio" role="status" hidden>
+            No encontramos productos que coincidan con los filtros aplicados. Intenta ampliar el rango de precio o cambiar la categoría.
+        </p>
+    </section>
+
+    <!-- Testimonios de clientes profesionales -->
+    <section class="testimonios-catalogo" aria-labelledby="titulo-testimonios">
+        <div class="contenedor">
+            <h2 id="titulo-testimonios">{{ contenido.lista_testimonios_titulo }}</h2>
+            <div class="grid-testimonios-catalogo">
+                <article class="testimonio-catalogo">
+                    <p>“{{ contenido.testimonio_1_texto|linebreaksbr }}”</p>
+                    <strong>{{ contenido.testimonio_1_autor }}</strong>
+                    <span>{{ contenido.testimonio_1_rol }}</span>
+                </article>
+                <article class="testimonio-catalogo">
+                    <p>“{{ contenido.testimonio_2_texto|linebreaksbr }}”</p>
+                    <strong>{{ contenido.testimonio_2_autor }}</strong>
+                    <span>{{ contenido.testimonio_2_rol }}</span>
+                </article>
+            </div>
+        </div>
+    </section>
+
+    <!-- CTA de cierre -->
+    <section class="cta-final-catalogo">
+        <div class="contenedor texto-centrado-catalogo">
+            <h2>{{ contenido.lista_cta_titulo }}</h2>
+            <p>{{ contenido.lista_cta_descripcion|linebreaksbr }}</p>
+            <a href="#catalogo" class="cta-catalogo">Revisar catálogo completo <span aria-hidden="true">↑</span></a>
+        </div>
+    </section>
+
+    <!-- Script de Microinteracciones y Filtros Dinámicos -->
+    <script>
+        (function() {
+            const selectCategoria = document.getElementById('filtro-categoria');
+            const inputPrecio = document.getElementById('filtro-precio');
+            const selectOrden = document.getElementById('filtro-orden');
+            const checkDisponibilidad = document.getElementById('filtro-disponibilidad');
+            const btnLimpiar = document.getElementById('limpiar-filtros');
+            const contenedorProductos = document.getElementById('catalogo');
+            const sinResultados = document.getElementById('sin-resultados-filtro');
+            const conteoMostrados = document.getElementById('conteo-mostrados');
+            const tagsContenedor = document.getElementById('tags-filtros-activos');
+
+            if (!contenedorProductos) return;
+
+            const productosOriginales = Array.from(contenedorProductos.querySelectorAll('.tarjeta-producto'));
+            const totalInicial = productosOriginales.length;
+
+            function aplicarFiltros() {
+                const categoriaSel = selectCategoria ? selectCategoria.value.trim().toLowerCase() : 'todas';
+                const precioMax = inputPrecio && inputPrecio.value ? parseFloat(inputPrecio.value) : Infinity;
+                const soloDisponibles = checkDisponibilidad ? checkDisponibilidad.checked : false;
+                const ordenSel = selectOrden ? selectOrden.value : 'relevancia';
+
+                let visibles = 0;
+                let listaOrdenada = [...productosOriginales];
+
+                // 1. Filtrar
+                listaOrdenada.forEach(card => {
+                    const cat = (card.getAttribute('data-categoria') || '').trim().toLowerCase();
+                    const precio = parseFloat(card.getAttribute('data-precio')) || 0;
+                    const stock = parseInt(card.getAttribute('data-stock'), 10) || 0;
+
+                    const matchCat = (categoriaSel === 'todas' || cat === categoriaSel);
+                    const matchPrecio = isNaN(precioMax) || precio <= precioMax;
+                    const matchStock = !soloDisponibles || stock > 0;
+
+                    if (matchCat && matchPrecio && matchStock) {
+                        card.style.display = '';
+                        visibles++;
+                    } else {
+                        card.style.display = 'none';
+                    }
+                });
+
+                // 2. Ordenar
+                if (ordenSel !== 'relevancia') {
+                    listaOrdenada.sort((a, b) => {
+                        const precioA = parseFloat(a.getAttribute('data-precio')) || 0;
+                        const precioB = parseFloat(b.getAttribute('data-precio')) || 0;
+                        const stockA = parseInt(a.getAttribute('data-stock'), 10) || 0;
+                        const stockB = parseInt(b.getAttribute('data-stock'), 10) || 0;
+                        const nombreA = (a.getAttribute('data-nombre') || '').toLowerCase();
+                        const nombreB = (b.getAttribute('data-nombre') || '').toLowerCase();
+
+                        if (ordenSel === 'precio-asc') return precioA - precioB;
+                        if (ordenSel === 'precio-desc') return precioB - precioA;
+                        if (ordenSel === 'stock-desc') return stockB - stockA;
+                        if (ordenSel === 'nombre-asc') return nombreA.localeCompare(nombreB);
+                        return 0;
+                    });
+
+                    listaOrdenada.forEach(card => contenedorProductos.appendChild(card));
+                }
+
+                // 3. Estado vacío
+                if (sinResultados) {
+                    sinResultados.hidden = (visibles > 0);
+                }
+
+                // 4. Contador
+                if (conteoMostrados) {
+                    conteoMostrados.textContent = visibles;
+                }
+
+                // 5. Tags activos
+                renderTags(categoriaSel, precioMax, soloDisponibles);
+            }
+
+            function renderTags(cat, precio, stock) {
+                if (!tagsContenedor) return;
+                tagsContenedor.innerHTML = '';
+                const tags = [];
+
+                if (cat !== 'todas') {
+                    const nombreCat = selectCategoria.options[selectCategoria.selectedIndex].text;
+                    tags.push({
+                        label: 'Categoría: ' + nombreCat,
+                        clear: () => { selectCategoria.value = 'todas'; aplicarFiltros(); }
+                    });
+                }
+
+                if (precio !== Infinity && !isNaN(precio)) {
+                    tags.push({
+                        label: 'Hasta $' + precio.toLocaleString('es-CL'),
+                        clear: () => { inputPrecio.value = ''; aplicarFiltros(); }
+                    });
+                }
+
+                if (stock) {
+                    tags.push({
+                        label: 'Con stock disponible',
+                        clear: () => { checkDisponibilidad.checked = false; aplicarFiltros(); }
+                    });
+                }
+
+                if (tags.length > 0) {
+                    tagsContenedor.hidden = false;
+                    tags.forEach(t => {
+                        const span = document.createElement('span');
+                        span.className = 'tag-filtro';
+                        span.textContent = t.label + ' ';
+                        const btn = document.createElement('button');
+                        btn.className = 'tag-filtro-quitar';
+                        btn.setAttribute('type', 'button');
+                        btn.setAttribute('aria-label', 'Quitar filtro ' + t.label);
+                        btn.innerHTML = '&times;';
+                        btn.onclick = t.clear;
+                        span.appendChild(btn);
+                        tagsContenedor.appendChild(span);
+                    });
+                } else {
+                    tagsContenedor.hidden = true;
+                }
+            }
+
+            if (selectCategoria) selectCategoria.addEventListener('change', aplicarFiltros);
+            if (inputPrecio) inputPrecio.addEventListener('input', aplicarFiltros);
+            if (selectOrden) selectOrden.addEventListener('change', aplicarFiltros);
+            if (checkDisponibilidad) checkDisponibilidad.addEventListener('change', aplicarFiltros);
+
+            if (btnLimpiar) {
+                btnLimpiar.addEventListener('click', function() {
+                    if (selectCategoria) selectCategoria.value = 'todas';
+                    if (inputPrecio) inputPrecio.value = '';
+                    if (selectOrden) selectOrden.value = 'relevancia';
+                    if (checkDisponibilidad) checkDisponibilidad.checked = false;
+                    aplicarFiltros();
+                });
+            }
+
+            // Aplicar si hay filtros seleccionados al cargar
+            if (selectCategoria && selectCategoria.value !== 'todas') {
+                aplicarFiltros();
+            }
+        })();
+    </script>
+{% endblock %}

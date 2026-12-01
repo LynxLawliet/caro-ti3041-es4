@@ -1,0 +1,154 @@
+{% extends 'catalogo/base.html' %}
+{% load static %}
+
+{% block title %}Carrito y Cotización Temporal | Ferretería Caro-Kahn{% endblock %}
+
+{% block extra_css %}
+    <link rel="stylesheet" href="{% static 'catalogo/css/carrito.css' %}?v=2.1">
+{% endblock %}
+
+{% block content %}
+    <section class="contenedor pagina-simple" aria-labelledby="titulo-carrito">
+        <p class="etiqueta-seccion">
+            <span class="etiqueta-punto" aria-hidden="true"></span>
+            Cotización temporal
+        </p>
+        <h1 id="titulo-carrito" class="titulo-pagina">Carrito de compras y cotización</h1>
+        <p class="bajada">Revisa tus materiales seleccionados, ajusta cantidades o continúa para formalizar tu cotización.</p>
+
+        <!-- 11. Aclaración del concepto de cotización temporal -->
+        <div class="banner-cotizacion" role="note">
+            <span class="banner-cotizacion-icono" aria-hidden="true">ℹ</span>
+            <div>
+                <strong>Nota sobre tu selección:</strong> Tu lista se guarda temporalmente en tu sesión para que puedas preparar una cotización detallada de materiales y herramientas sin costo ni compromiso comercial previo.
+            </div>
+        </div>
+
+        {% if items_carrito %}
+            <div class="carrito-layout">
+                <!-- Columna izquierda: Listado de productos en cotización -->
+                <div class="carrito-productos-col">
+                    <div class="carrito-resumen">
+                        <div>
+                            <span class="badge-cotizacion">Selección activa</span>
+                            <h2>{{ items_carrito|length }} producto{{ items_carrito|length|pluralize }} en tu lista</h2>
+                        </div>
+                        <div class="total-carrito">
+                            <span>Subtotal estimado</span>
+                            <strong>${{ total_carrito|floatformat:0 }}</strong>
+                        </div>
+                    </div>
+
+                    <div class="tabla-carrito" role="region" aria-label="Productos en el carrito">
+                        {% for item in items_carrito %}
+                            <article class="fila-carrito">
+                                <div class="info-carrito">
+                                    <span class="badge-producto">En cotización</span>
+                                    <h2>{{ item.nombre }}</h2>
+                                    <p>{{ item.cantidad }} unidad{{ item.cantidad|pluralize }} &times; ${{ item.precio|floatformat:0 }} unitario</p>
+                                </div>
+
+                                <div class="controles-carrito">
+                                    <strong class="subtotal-item">Subtotal: ${{ item.subtotal|floatformat:0 }}</strong>
+
+                                    <form method="post" action="{% url 'actualizar_cantidad_carrito' item.id %}" class="form-cantidad-carrito">
+                                        {% csrf_token %}
+                                        <div class="selector-cantidad" aria-label="Control de cantidad para {{ item.nombre }}">
+                                            <button class="btn-cantidad btn-menos" type="button" data-action="decrement" data-input-id="cantidad-carrito-{{ item.id }}" aria-label="Restar una unidad">−</button>
+                                            <input id="cantidad-carrito-{{ item.id }}" name="cantidad" type="number" min="0" value="{{ item.cantidad }}" required>
+                                            <button class="btn-cantidad btn-mas" type="button" data-action="increment" data-input-id="cantidad-carrito-{{ item.id }}" aria-label="Sumar una unidad">+</button>
+                                        </div>
+                                        <button class="button button--secondary button--small boton-secundario" type="submit">Actualizar</button>
+                                    </form>
+
+                                    <form method="post" action="{% url 'eliminar_del_carrito' item.id %}">
+                                        {% csrf_token %}
+                                        <button class="boton-eliminar" type="submit" aria-label="Eliminar {{ item.nombre }} de la cotización">Eliminar</button>
+                                    </form>
+                                </div>
+                            </article>
+                        {% endfor %}
+                    </div>
+
+                    <div class="acciones-carrito">
+                        <form method="post" action="{% url 'vaciar_carrito' %}">
+                            {% csrf_token %}
+                            <button class="button button--secondary button--small boton-secundario boton-vaciar" type="submit">Vaciar lista temporal</button>
+                        </form>
+                        <a href="{% url 'lista' %}" class="enlace-secundario" style="margin-left: auto;">
+                            ← Continuar agregando productos
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Columna derecha: Resumen de cotización fijo -->
+                <aside class="carrito-resumen-col">
+                    <div class="resumen-card">
+                        <h2>Resumen de cotización</h2>
+                        <div class="resumen-linea">
+                            <span>Productos seleccionados</span>
+                            <strong>{{ items_carrito|length }}</strong>
+                        </div>
+                        <div class="resumen-linea">
+                            <span>Subtotal neto estimado</span>
+                            <strong>${{ total_carrito|floatformat:0 }}</strong>
+                        </div>
+                        <div class="resumen-linea">
+                            <span>Despacho a obra</span>
+                            <span style="color: var(--color-success); font-weight: 700;">A convenir / En destino</span>
+                        </div>
+                        <div class="resumen-total">
+                            <span>Total estimado</span>
+                            <strong>${{ total_carrito|floatformat:0 }}</strong>
+                        </div>
+
+                        <a class="boton-detalle" href="{% url 'checkout' %}">
+                            Continuar con la cotización →
+                        </a>
+
+                        <p style="font-size: 0.8rem; color: var(--color-text-muted); margin-top: 1rem; text-align: center; line-height: 1.4;">
+                            Al continuar confirmarás tu reserva temporal simulada para coordinar disponibilidad y despacho.
+                        </p>
+                    </div>
+                </aside>
+            </div>
+        {% else %}
+            <!-- 10. Estado Carrito Vacío -->
+            <div class="carrito-vacio">
+                <div class="carrito-vacio-icono" aria-hidden="true">🛒</div>
+                <h2>Tu carrito de cotización está vacío</h2>
+                <p class="mensaje-vacio" style="border: 0; padding: 0; background: transparent;">
+                    Aún no has añadido herramientas o materiales a tu lista de cotización temporal.
+                </p>
+                <div style="display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap;">
+                    <a class="boton-detalle" href="{% url 'lista' %}">
+                        Explorar catálogo técnico <span aria-hidden="true">→</span>
+                    </a>
+                    <a class="button button--secondary boton-secundario" href="{% url 'inicio' %}#categorias">
+                        Ver categorías
+                    </a>
+                </div>
+            </div>
+        {% endif %}
+    </section>
+
+    <script>
+        document.querySelectorAll('.btn-cantidad').forEach(button => {
+            button.addEventListener('click', () => {
+                const action = button.dataset.action;
+                const inputId = button.dataset.inputId;
+                const input = document.getElementById(inputId);
+                if (!input) return;
+
+                let currentValue = parseInt(input.value, 10);
+                if (isNaN(currentValue)) currentValue = 0;
+
+                if (action === 'increment') {
+                    input.value = currentValue + 1;
+                } else if (action === 'decrement' && currentValue > 0) {
+                    input.value = currentValue - 1;
+                }
+            });
+        });
+    </script>
+{% endblock %}
