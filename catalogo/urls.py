@@ -5,12 +5,12 @@ from . import views
 urlpatterns = [
     path('', views.lista, name='lista'),
     path('agregar/', views.crear_producto, name='crear_producto'),
-    path('agregar-producto/', views.crear_producto, name='agregar_producto'),
     path('editar/<int:id>/', views.editar_producto, name='editar_producto'),
     path('eliminar/<int:id>/', views.eliminar_producto, name='eliminar_producto'),
     path('reporte-resumen/', views.reporte_resumen, name='reporte_resumen'),
     path('reporte-critico/', views.reporte_critico, name='reporte_critico'),
     path('ventas/', views.ventas, name='ventas'),
+    path('ventas/productos/', views.ventas_productos, name='ventas_productos'),
     path('contacto/', views.contacto, name='contacto'),
     path('administracion/', views.admin_landing, name='admin_landing'),
     path('administracion/consultas/', views.admin_consultas, name='admin_consultas'),

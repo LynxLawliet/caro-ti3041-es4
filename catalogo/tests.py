@@ -102,8 +102,11 @@ class AdministracionPaginaModelTests(TestCase):
         self.assertContains(response, "catalogo/css/admin.css")
         self.assertContains(response, 'aria-label="Secciones de administración"')
         self.assertContains(response, 'href="#productos-admin"')
-        self.assertContains(response, 'href="#nuevo-producto-admin"')
-        self.assertContains(response, 'href="#contenido-admin"')
+        self.assertContains(response, 'id="contenido-admin"')
+        self.assertContains(response, reverse("crear_producto"))
+        # El inventario se muestra en tabla, sin un formulario por producto
+        self.assertContains(response, 'class="admin-tabla"')
+        self.assertNotContains(response, 'value="guardar_producto"')
         self.assertNotContains(response, "<style")
 
     def test_contenido_persistido_sobrescribe_valor_predeterminado(self):
@@ -313,7 +316,8 @@ class AdministracionPaginaModelTests(TestCase):
             },
         )
 
-        self.assertEqual(response.status_code, 200)
+        # Patrón POST/Redirect/GET: vuelve a la sección de textos del panel
+        self.assertRedirects(response, reverse("admin_landing") + "#contenido-admin", fetch_redirect_response=False)
         self.assertEqual(
             ContenidoSitio.objects.get(clave="marca").valor,
             "Nueva marca",
@@ -360,10 +364,7 @@ class CatalogoModelTests(TestCase):
         self.assertEqual(pedido.total, Decimal('2500'))
         self.assertEqual(pedido.detalles.count(), 1)
         self.assertEqual(pedido.detalles.first().subtotal, Decimal('2500'))
-        self.assertEqual(
-            list(Pedido.obtener_historial(usuario=usuario)),
-            [pedido],
-        )
+        self.assertEqual(list(usuario.pedidos.all()), [pedido])
 
     def test_registrar_compra_vacia_falla_sin_guardar_pedido(self):
         with self.assertRaisesMessage(ValueError, 'sin productos'):
@@ -816,7 +817,7 @@ class ReportesTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'catalogo/reporte_resumen.html')
         self.assertContains(response, 'catalogo/css/reportes.css')
-        self.assertContains(response, 'Reporte de Productos por Categoría')
+        self.assertContains(response, 'Inventario y resultados por categoría')
 
         categorias = response.context['categorias_reporte']
         cat = next(c for c in categorias if c.nombre == self.cat_test.nombre)
@@ -825,8 +826,8 @@ class ReportesTests(TestCase):
         self.assertEqual(cat.total_productos, 3)
         self.assertEqual(cat.stock_total, 18)
         self.assertAlmostEqual(float(cat.promedio_precio), 8000.0, delta=1)
-        self.assertEqual(cat.precio_minimo, 4000)
-        self.assertEqual(cat.precio_maximo, 14000)
+        self.assertEqual(cat.agotados, 1)
+        self.assertEqual(cat.criticos, 1)
 
         # Verificación de aggregate global consolidado
         globales = response.context['metricas_globales']
@@ -863,15 +864,21 @@ class ReportesTests(TestCase):
         self.assertNotIn(self.p3, productos)
 
     def test_navegacion_principal_contiene_enlaces_a_reportes(self):
+        # En la tienda pública el administrador ve un único acceso al panel
         response = self.client.get(reverse('inicio'))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, reverse('reporte_resumen'))
-        self.assertContains(response, reverse('reporte_critico'))
+        self.assertContains(response, reverse('admin_landing'))
 
-        catalogo_resp = self.client.get(reverse('lista'))
-        self.assertEqual(catalogo_resp.status_code, 200)
-        self.assertContains(catalogo_resp, reverse('reporte_resumen'))
-        self.assertContains(catalogo_resp, reverse('reporte_critico'))
+        # En el área de administración, la barra de base.html enlaza los reportes
+        panel = self.client.get(reverse('admin_landing'))
+        self.assertContains(panel, reverse('reporte_resumen'))
+        self.assertContains(panel, reverse('reporte_critico'))
+        self.assertContains(panel, reverse('ventas'))
+
+        # Las pestañas de cada reporte permiten moverse entre ellos
+        resumen = self.client.get(reverse('reporte_resumen'))
+        self.assertContains(resumen, reverse('reporte_critico'))
+        self.assertContains(resumen, reverse('ventas'))
 
     def test_usuario_casual_no_puede_ver_ni_acceder_a_reportes(self):
         self.client.logout()
@@ -967,9 +974,6 @@ class VentasTests(TestCase):
         self.assertTemplateUsed(resp, 'catalogo/ventas.html')
         self.assertEqual(resp.context['totales']['total_vendido'], 3000)
         self.assertEqual(resp.context['totales']['cantidad_pedidos'], 3)
-        mas = list(resp.context['mas_vendidos'])
-        self.assertEqual(mas[0]['unidades'], 3)
-        self.assertEqual(mas[0]['ingresos'], 3000)
 
     def test_doble_filtro_estado_y_cliente_y_orden(self):
         resp = self.client.get(reverse('ventas') + '?estado=confirmado&cliente=an')
@@ -982,6 +986,169 @@ class VentasTests(TestCase):
         self.client.logout()
         self.assertRedirects(self.client.get(reverse('ventas')), reverse('lista'))
 
+
+class VentasProductosTests(TestCase):
+    """Ventas descompuestas por producto vendido."""
+
+    def setUp(self):
+        admin = get_user_model().objects.create_user(username="admin_vp", password="x", is_staff=True)
+        self.client.force_login(admin)
+        self.herr = Categoria.objects.create(nombre="Herramientas VP")
+        self.fij = Categoria.objects.create(nombre="Fijaciones VP")
+        self.martillo = Producto.objects.create(nombre="Martillo VP", categoria=self.herr, precio=1000, stock=50)
+        self.clavo = Producto.objects.create(nombre="Clavo VP", categoria=self.fij, precio=100, stock=500)
+        # Un pedido con dos productos distintos y otro con uno repetido
+        Pedido.registrar_compra([
+            {"id": self.martillo.pk, "nombre": "Martillo VP", "cantidad": 2, "precio": 1000},
+            {"id": self.clavo.pk, "nombre": "Clavo VP", "cantidad": 10, "precio": 100},
+        ], nombre_cliente="Ana")
+        Pedido.registrar_compra([
+            {"id": self.clavo.pk, "nombre": "Clavo VP", "cantidad": 5, "precio": 100},
+        ], nombre_cliente="Beto")
+        cancelado = Pedido.registrar_compra([
+            {"id": self.martillo.pk, "nombre": "Martillo VP", "cantidad": 9, "precio": 1000},
+        ], nombre_cliente="Cami")
+        Pedido.objects.filter(pk=cancelado.pk).update(estado=Pedido.Estado.CANCELADO)
+        self.url = reverse('ventas_productos')
+
+    def test_descompone_pedidos_en_lineas_y_calcula_totales(self):
+        resp = self.client.get(self.url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertTemplateUsed(resp, 'catalogo/ventas_productos.html')
+        self.assertEqual(len(resp.context['lineas']), 3)  # solo pedidos confirmados
+        totales = resp.context['totales']
+        self.assertEqual(totales['unidades'], 17)
+        self.assertEqual(totales['ingresos'], 3500)
+        self.assertEqual(totales['pedidos'], 2)
+        self.assertEqual(totales['productos_distintos'], 2)
+
+    def test_ranking_de_materiales_y_participacion_por_categoria(self):
+        resp = self.client.get(self.url)
+        top = resp.context['top_productos']
+        self.assertEqual(top[0]['nombre_producto'], "Clavo VP")
+        self.assertEqual(top[0]['unidades'], 15)
+        self.assertEqual(top[0]['pedidos'], 2)
+        self.assertEqual(top[0]['porcentaje'], 100.0)
+        categorias = {c['categoria_nombre']: c for c in resp.context['por_categoria']}
+        self.assertEqual(categorias["Herramientas VP"]['ingresos'], 2000)
+        self.assertAlmostEqual(categorias["Herramientas VP"]['porcentaje'], 57.1, places=1)
+        self.assertIn('conic-gradient', resp.content.decode())
+
+    def test_filtros_por_nombre_categoria_y_estado(self):
+        resp = self.client.get(self.url + '?q=martillo')
+        self.assertEqual({l.nombre_producto for l in resp.context['lineas']}, {"Martillo VP"})
+        resp = self.client.get(self.url + f'?categoria={self.fij.pk}')
+        self.assertEqual(resp.context['totales']['unidades'], 15)
+        resp = self.client.get(self.url + '?estado=todos&q=martillo')
+        self.assertEqual(resp.context['totales']['unidades'], 11)
+
+    def test_orden_por_subtotal(self):
+        resp = self.client.get(self.url + '?orden=subtotal&dir=desc')
+        subtotales = [l.importe for l in resp.context['lineas']]
+        self.assertEqual(subtotales, sorted(subtotales, reverse=True))
+
+    def test_solo_administradores(self):
+        self.client.logout()
+        self.assertRedirects(self.client.get(self.url), reverse('lista'))
+
+class FinanzasTests(TestCase):
+    """IVA, márgenes e impuesto de primera categoría (finanzas.py)."""
+
+    def test_neto_e_iva_desde_precio_con_iva(self):
+        from . import finanzas
+        self.assertEqual(finanzas.neto_desde_bruto(11900), 10000)
+        self.assertEqual(finanzas.iva_de_neto(10000), 1900)
+
+    def test_estado_de_resultados_por_regimen(self):
+        from . import finanzas
+        r = finanzas.estado_resultados(1190000, 600000, 100000, 'propyme')
+        self.assertEqual(r['ventas_netas'], 1000000)
+        self.assertEqual(r['iva_debito'], 190000)
+        self.assertEqual(r['utilidad_bruta'], 400000)
+        self.assertEqual(r['resultado_operacional'], 300000)
+        self.assertEqual(r['impuesto_renta'], 37500)          # 12,5 %
+        self.assertEqual(r['utilidad_neta'], 262500)
+        self.assertEqual(r['iva_credito'], 114000)            # 19 % de 600.000
+        self.assertEqual(r['iva_a_pagar'], 76000)
+        self.assertEqual(finanzas.estado_resultados(1190000, 600000, 100000, 'general')['impuesto_renta'], 81000)
+        self.assertEqual(finanzas.estado_resultados(1190000, 600000, 100000, 'transparente')['impuesto_renta'], 0)
+
+    def test_perdida_no_paga_impuesto_y_genera_remanente(self):
+        from . import finanzas
+        r = finanzas.estado_resultados(119000, 150000, 0, 'general')
+        self.assertEqual(r['impuesto_renta'], 0)
+        self.assertLess(r['utilidad_neta'], 0)
+        self.assertEqual(r['iva_a_pagar'], 0)
+        self.assertEqual(r['remanente_credito'], 9500)
+
+
+class InventarioResultadosTests(TestCase):
+    """Reporte de inventario y resultados por categoría con costos, IVA y descargas."""
+
+    def setUp(self):
+        admin = get_user_model().objects.create_user(username="admin_fin", password="x", is_staff=True)
+        self.client.force_login(admin)
+        self.cat = Categoria.objects.create(nombre="Categoría Finanzas")
+        self.prod = Producto.objects.create(
+            nombre="Taladro Finanzas", categoria=self.cat, precio=11900, costo=6000, stock=4,
+        )
+        self.pedido = Pedido.registrar_compra(
+            [{"id": self.prod.pk, "nombre": "Taladro Finanzas", "cantidad": 2, "precio": 11900}],
+            nombre_cliente="Ana",
+        )
+        self.url = reverse('reporte_resumen') + '?q=Finanzas'
+
+    def test_venta_guarda_costo_unitario_del_momento(self):
+        self.assertEqual(self.pedido.detalles.first().costo_unitario, 6000)
+        self.prod.costo = 9999
+        self.prod.save()
+        self.assertEqual(self.pedido.detalles.first().costo_unitario, 6000)
+
+    def test_valor_inventario_ventas_y_margen_por_categoria(self):
+        resp = self.client.get(self.url + '&regimen=general')
+        self.assertEqual(resp.status_code, 200)
+        cat = resp.context['categorias_reporte'][0]
+        self.assertEqual(cat.valor_costo, 24000)          # 6.000 × 4
+        self.assertEqual(cat.valor_venta, 47600)          # 11.900 × 4
+        self.assertEqual(cat.ventas_brutas, 23800)
+        self.assertEqual(cat.ventas_netas, 20000)
+        self.assertEqual(cat.costo_venta, 12000)
+        self.assertEqual(cat.margen_bruto, 8000)
+        self.assertEqual(cat.margen_pct, 40)
+        r = resp.context['resultados']
+        self.assertEqual(r['iva_debito'], 3800)
+        self.assertEqual(r['impuesto_renta'], 2160)       # 27 % de 8.000
+        self.assertIn('<svg', resp.content.decode())
+
+    def test_gastos_operacionales_reducen_el_resultado(self):
+        resp = self.client.get(self.url + '&gastos=5000&regimen=propyme')
+        r = resp.context['resultados']
+        self.assertEqual(r['resultado_operacional'], 3000)
+        self.assertEqual(r['impuesto_renta'], 375)
+
+    def test_panel_para_elegir_que_imprimir_o_descargar(self):
+        resp = self.client.get(self.url)
+        html = resp.content.decode()
+        self.assertIn('data-panel-exportar', html)
+        self.assertIn('catalogo/js/reportes.js', html)
+        for seccion in ['Indicadores', 'Estado de resultados', 'Tabla: detalle por categoría']:
+            self.assertIn(f'data-seccion="{seccion}"', html)
+        self.assertNotIn('onclick="window.print()"', html)
+
+    def test_todas_las_paginas_de_reportes_tienen_panel_de_exportacion(self):
+        for nombre in ['reporte_critico', 'ventas', 'ventas_productos']:
+            html = self.client.get(reverse(nombre)).content.decode()
+            self.assertIn('data-panel-exportar', html, nombre)
+            self.assertIn('data-seccion="Indicadores"', html, nombre)
+
+    def test_formulario_acepta_costo_opcional(self):
+        from .forms import ProductoForm
+        datos = {'nombre': 'Sin costo', 'categoria': self.cat.pk, 'precio': 1000, 'stock': 1, 'visible': True}
+        form = ProductoForm(data=datos)
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.cleaned_data['costo'], 0)
+        form = ProductoForm(data={**datos, 'costo': -5})
+        self.assertFalse(form.is_valid())
 
 class ConsultaClienteTests(TestCase):
     def setUp(self):
@@ -1078,3 +1245,44 @@ class RegistroCorreoTests(TestCase):
         response = self.client.post(reverse('registro'), self._datos())
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.client.session['usuario_registrado']['correo'], 'cliente@example.com')
+
+
+class ApiProductosLecturaTests(TestCase):
+    """Etapa 1: endpoints GET de la API REST."""
+
+    def setUp(self):
+        self.categoria = Categoria.objects.create(nombre="Categoría API")
+        self.producto = Producto.objects.create(
+            nombre="Taladro API", categoria=self.categoria, precio=45990, stock=7,
+        )
+
+    def test_listado_responde_json_200_con_todos_los_productos(self):
+        response = self.client.get('/api/productos/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Content-Type'], 'application/json')
+        datos = response.json()
+        self.assertEqual(len(datos), Producto.objects.count())
+        self.assertIn(self.producto.pk, [p['id'] for p in datos])
+
+    def test_detalle_existente_responde_200_con_campos_minimos(self):
+        response = self.client.get(f'/api/productos/{self.producto.pk}/')
+        self.assertEqual(response.status_code, 200)
+        datos = response.json()
+        self.assertEqual(datos['nombre'], "Taladro API")
+        self.assertEqual(datos['categoria'], "Categoría API")
+        self.assertEqual(datos['precio'], 45990)
+        self.assertEqual(datos['stock'], 7)
+
+    def test_detalle_inexistente_responde_404_json(self):
+        response = self.client.get('/api/productos/999999/')
+        self.assertEqual(response.status_code, 404)
+        self.assertIn('detail', response.json())
+
+    def test_serializer_rechaza_datos_invalidos(self):
+        from .serializers import ProductoSerializer
+        serializer = ProductoSerializer(data={
+            'nombre': ' a ', 'categoria': 'No existe', 'precio': -1, 'stock': -5,
+        })
+        self.assertFalse(serializer.is_valid())
+        self.assertEqual(set(serializer.errors), {'nombre', 'categoria', 'precio', 'stock'})
+

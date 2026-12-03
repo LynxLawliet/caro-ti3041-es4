@@ -10,41 +10,22 @@
 {% block content %}
 <section class="reporte-seccion">
     <div class="reporte-contenedor">
-        <!-- Navegación secundaria / Migas de pan -->
-        <nav class="reporte-migas" aria-label="Migas de pan">
-            <a href="{% url 'inicio' %}">Inicio</a>
-            <span aria-hidden="true">/</span>
-            <a href="{% url 'lista' %}">Catálogo</a>
-            <span aria-hidden="true">/</span>
-            <span aria-current="page">Stock Crítico (Filtrado ORM)</span>
-        </nav>
 
         <!-- Cabecera principal del reporte y selector de vista -->
         <header class="reporte-cabecera">
             <div class="reporte-titulos">
                 <h1>{{ titulo_reporte }}</h1>
                 <p>{{ subtitulo_reporte }}</p>
+                <p class="solo-impresion">{{ contenido.marca }} · generado el {% now "d/m/Y H:i" %}</p>
             </div>
             <div class="reporte-cabecera-acciones">
-                <nav class="reporte-selector-tabs" aria-label="Vistas de reporte">
-                    <a href="{% url 'reporte_resumen' %}" class="reporte-tab-btn">
-                        <span aria-hidden="true">📊</span> Resumen por Categoría
-                    </a>
-                    <a href="{% url 'reporte_critico' %}" class="reporte-tab-btn activo" aria-current="page">
-                        <span aria-hidden="true">⚠️</span> Stock Crítico
-                    </a>
-                    <a href="{% url 'ventas' %}" class="reporte-tab-btn">
-                        <span aria-hidden="true">💰</span> Ventas
-                    </a>
-                </nav>
-                <button type="button" onclick="window.print()" class="button button--secondary button--small" title="Imprimir informe oficial">
-                    <span aria-hidden="true">🖨️</span> Imprimir reporte
-                </button>
+                {% include 'catalogo/_tabs_reportes.html' %}
+                {% include 'catalogo/_exportar.html' with nombre_archivo='stock_critico' %}
             </div>
         </header>
 
         <!-- Tarjetas de métricas rápidas -->
-        <div class="metricas-grid">
+        <div class="metricas-grid" data-seccion="Indicadores">
             <article class="metrica-card metrica-card--danger">
                 <span class="metrica-card__label">Alerta de compra</span>
                 <span class="metrica-card__valor">{{ total_criticos }}</span>
@@ -102,16 +83,10 @@
                 <button type="submit" class="button button--secondary button--small">Aplicar</button>
                 <a href="{% url 'reporte_critico' %}" class="button button--secondary button--small">Limpiar</a>
             </form>
-
-            <div>
-                <a href="{% url 'crear_producto' %}" class="button button--primary button--small">
-                    <span aria-hidden="true">+</span> Registrar nuevo producto
-                </a>
-            </div>
         </div>
 
         <!-- Tabla con iteración de productos filtrados mediante el ORM (filter & order_by) -->
-        <div class="reporte-tabla-card">
+        <div class="reporte-tabla-card" data-seccion="Tabla: artículos a reponer">
             <div class="reporte-tabla-card__header">
                 <h2>Listado de Artículos Prioritarios para Reabastecimiento</h2>
                 <span>Orden por {{ orden }} ({% if direccion == 'desc' %}descendente{% else %}ascendente{% endif %})</span>
@@ -186,4 +161,8 @@
         </div>
     </div>
 </section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'catalogo/js/reportes.js' %}?v=1.0"></script>
 {% endblock %}

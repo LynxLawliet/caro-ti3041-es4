@@ -11,6 +11,7 @@ def contenido_sitio(request):
         'reporte_resumen',
         'reporte_critico',
         'ventas',
+        'ventas_productos',
         'crear_producto',
         'editar_producto',
         'admin_consultas',

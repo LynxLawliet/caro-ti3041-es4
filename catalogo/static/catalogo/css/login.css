@@ -89,13 +89,6 @@
     margin: 0;
 }
 
-.form-field__error {
-    font-size: 0.82rem;
-    color: var(--color-danger, #c84a3a);
-    font-weight: 600;
-    margin: 0.2rem 0 0;
-}
-
 .boton-sesion {
     width: 100%;
     min-height: 3rem;

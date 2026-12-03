@@ -1,0 +1,14 @@
+<nav class="reporte-selector-tabs" aria-label="Vistas de reporte">
+    <a href="{% url 'reporte_resumen' %}" class="reporte-tab-btn {% if url_actual == 'reporte_resumen' %}activo{% endif %}" {% if url_actual == 'reporte_resumen' %}aria-current="page"{% endif %}>
+        <span aria-hidden="true">📊</span> Por categoría
+    </a>
+    <a href="{% url 'reporte_critico' %}" class="reporte-tab-btn {% if url_actual == 'reporte_critico' %}activo{% endif %}" {% if url_actual == 'reporte_critico' %}aria-current="page"{% endif %}>
+        <span aria-hidden="true">⚠️</span> Stock crítico
+    </a>
+    <a href="{% url 'ventas' %}" class="reporte-tab-btn {% if url_actual == 'ventas' %}activo{% endif %}" {% if url_actual == 'ventas' %}aria-current="page"{% endif %}>
+        <span aria-hidden="true">🧾</span> Pedidos
+    </a>
+    <a href="{% url 'ventas_productos' %}" class="reporte-tab-btn {% if url_actual == 'ventas_productos' %}activo{% endif %}" {% if url_actual == 'ventas_productos' %}aria-current="page"{% endif %}>
+        <span aria-hidden="true">📦</span> Productos vendidos
+    </a>
+</nav>

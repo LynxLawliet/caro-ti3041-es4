@@ -91,7 +91,7 @@ body {
 }
 
 /* Tipografía de títulos editoriales */
-h1, h2, h3, .titulo-pagina, .hero-titulo {
+h1, h2, h3, .titulo-pagina {
     font-family: var(--font-display);
     font-weight: 700;
     letter-spacing: -0.035em;
@@ -254,7 +254,7 @@ img, svg, video {
     transform: translateY(-1px);
 }
 
-.button--small, .btn-small {
+.button--small {
     min-height: 2.25rem;
     padding: 0.45rem 0.85rem;
     font-size: 0.82rem;
@@ -301,10 +301,6 @@ img, svg, video {
 
 .stock--out, .alerta-stock {
     color: var(--color-danger);
-}
-
-.stock--quotation {
-    color: var(--color-text-muted);
 }
 
 /* Badges */
@@ -575,29 +571,6 @@ img, svg, video {
     font-size: 0.72rem !important;
     font-weight: 800 !important;
     line-height: 1;
-}
-
-/* Botón secundario para volver a la tienda desde el panel */
-.button--outline-light {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.45rem 0.85rem;
-    font-size: 0.82rem;
-    font-weight: 700;
-    border: 1px solid var(--border-light);
-    background: transparent;
-    color: var(--nav-text);
-    border-radius: var(--radius-sm);
-    text-decoration: none;
-    cursor: pointer;
-    transition: all 180ms ease;
-}
-
-.button--outline-light:hover {
-    border-color: var(--brand-yellow);
-    color: var(--brand-yellow);
-    background: rgba(255, 255, 255, 0.06);
 }
 
 /* Menú de Perfil desplegable (<details class="user-menu">) */
@@ -880,40 +853,6 @@ main {
 }
 
 /* =========================================================
-   17. SKELETON LOADERS
-   ========================================================= */
-.skeleton {
-    background: linear-gradient(90deg, #e7ecea 25%, #f4f6f5 50%, #e7ecea 75%);
-    background-size: 200% 100%;
-    animation: skeleton-loading 1.4s ease-in-out infinite;
-    border-radius: var(--radius-sm);
-}
-
-.skeleton--image {
-    width: 100%;
-    aspect-ratio: 1 / 0.82;
-}
-
-.skeleton--line {
-    height: 1rem;
-    margin-bottom: 0.5rem;
-}
-
-.skeleton--short {
-    width: 60%;
-}
-
-.skeleton--button {
-    height: 2.5rem;
-    margin-top: 0.75rem;
-}
-
-@keyframes skeleton-loading {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
-}
-
-/* =========================================================
    14. ADAPTACIÓN RESPONSIVE Y ESCALADO DE PÁGINA
    ========================================================= */
 @media (max-width: 1200px) {
@@ -1012,10 +951,6 @@ main {
         text-align: center;
         gap: 0.5rem;
     }
-
-    .saludo-usuario {
-        display: none;
-    }
 }
 
 @media (max-width: 480px) {
@@ -1046,7 +981,6 @@ main {
         animation-iteration-count: 1 !important;
     }
 }
-
 
 /* =========================================================
    7, 8, 9. CATÁLOGO DE PRODUCTOS Y FILTROS
@@ -1941,13 +1875,6 @@ main {
     margin: 0;
 }
 
-.form-field__error {
-    font-size: 0.82rem;
-    color: var(--color-danger);
-    font-weight: 600;
-    margin: 0.2rem 0 0;
-}
-
 .boton-sesion {
     width: 100%;
     min-height: 3rem;
@@ -2128,7 +2055,6 @@ main {
     }
 }
 
-
 /* =========================================================
    NAVBAR: botón de menú móvil, foco visible y menú desplegable
    ========================================================= */
@@ -2239,7 +2165,6 @@ main {
         display: none;
     }
 }
-
 
 /* =========================================================
    NOTIFICACIONES (toasts bajo el encabezado) Y BOTONES DE SESIÓN
@@ -2360,11 +2285,9 @@ main {
     }
 }
 
-
 /* =========================================================
    ENCABEZADO: botones alineados (v2.4) y badge de consultas
    ========================================================= */
-.header__actions .button--outline-light,
 .header__actions .user-menu__trigger,
 .header__actions .header-action--login,
 .header__actions .btn-acento {
@@ -2373,17 +2296,6 @@ main {
     font-family: var(--font-interface);
     font-size: 0.86rem;
     font-weight: 700;
-    line-height: 1;
-}
-
-.header__actions .button--outline-light {
-    gap: 0.5rem;
-    padding: 0 1rem;
-    justify-content: center;
-}
-
-.header__actions .button--outline-light > span {
-    font-size: 1rem;
     line-height: 1;
 }
 
@@ -2403,7 +2315,6 @@ main {
     opacity: 0.8;
 }
 
-.header__actions .button--outline-light:hover,
 .header__actions .user-menu__trigger:hover {
     border-color: var(--brand-yellow);
 }
@@ -2429,7 +2340,6 @@ main {
     .header__nav--admin { flex-wrap: nowrap; gap: 0.1rem; }
     .header__nav--admin .nav-link { padding: 0.3rem 0.5rem; font-size: 0.82rem; }
     .header__badge-admin { display: none; }
-    .header__actions .button--outline-light { padding: 0 0.75rem; }
 }
 
 @media (min-width: 961px) {

@@ -23,4 +23,5 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('', catalogo_views.index, name='inicio'),
     path('catalogo/', include('catalogo.urls')),
+    path('api/', include('catalogo.api_urls')),
 ]

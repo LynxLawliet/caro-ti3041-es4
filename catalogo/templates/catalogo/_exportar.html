@@ -1,0 +1,19 @@
+{# Panel para elegir qué secciones del reporte imprimir o descargar (lógica en static/catalogo/js/reportes.js) #}
+<details class="panel-exportar" data-panel-exportar data-nombre-archivo="{{ nombre_archivo|default:'reporte' }}">
+    <summary class="button button--secondary button--small">
+        <span aria-hidden="true">🖨️</span> Imprimir / Descargar <span aria-hidden="true">▾</span>
+    </summary>
+    <div class="panel-exportar__cuerpo">
+        <p class="panel-exportar__titulo">¿Qué partes incluir?</p>
+        <label class="panel-exportar__opcion panel-exportar__opcion--todo">
+            <input type="checkbox" data-seleccionar-todo checked> Todo el reporte
+        </label>
+        <div class="panel-exportar__lista" data-lista-secciones></div>
+        <div class="panel-exportar__acciones">
+            <button type="button" class="button button--primary button--small" data-accion="imprimir">Imprimir / PDF</button>
+            <button type="button" class="button button--secondary button--small" data-accion="csv">Tablas (CSV)</button>
+            <button type="button" class="button button--secondary button--small" data-accion="png">Gráficos (PNG)</button>
+        </div>
+        <p class="panel-exportar__estado" data-estado role="status" aria-live="polite"></p>
+    </div>
+</details>

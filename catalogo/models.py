@@ -90,6 +90,14 @@ class Producto(models.Model):
         validators=[MinValueValidator(0)],
     )
     stock = models.PositiveIntegerField(default=0)
+    # Costo neto unitario de compra al proveedor (sin IVA). El precio de venta se guarda con IVA incluido.
+    costo = models.DecimalField(
+        max_digits=12,
+        decimal_places=0,
+        default=0,
+        validators=[MinValueValidator(0)],
+        help_text="Costo neto unitario de compra (sin IVA).",
+    )
     imagen_url = models.URLField(blank=True)
     imagen_archivo = models.CharField(max_length=255, blank=True)
     descripcion = models.TextField(blank=True)
@@ -182,12 +190,14 @@ class Pedido(models.Model):
                 raise ValueError("Los datos de los productos de la compra no son válidos.")
 
             total += precio * cantidad
+            producto = productos.get(item.get("id"))
             detalles.append(
                 DetallePedido(
-                    producto=productos.get(item.get("id")),
+                    producto=producto,
                     nombre_producto=nombre_producto,
                     cantidad=cantidad,
                     precio_unitario=precio,
+                    costo_unitario=producto.costo if producto else 0,
                 )
             )
 
@@ -232,6 +242,13 @@ class DetallePedido(models.Model):
     precio_unitario = models.DecimalField(
         max_digits=12,
         decimal_places=0,
+        validators=[MinValueValidator(0)],
+    )
+    # Costo neto del producto al momento de la venta (para calcular el costo de venta histórico).
+    costo_unitario = models.DecimalField(
+        max_digits=12,
+        decimal_places=0,
+        default=0,
         validators=[MinValueValidator(0)],
     )
 

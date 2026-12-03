@@ -14,6 +14,7 @@ class ProductoForm(forms.ModelForm):
             'nombre',
             'categoria',
             'precio',
+            'costo',
             'stock',
             'imagen_url',
             'descripcion',
@@ -22,14 +23,16 @@ class ProductoForm(forms.ModelForm):
         labels = {
             'nombre': 'Nombre del producto',
             'categoria': 'Categoría',
-            'precio': 'Precio ($CLP)',
+            'precio': 'Precio de venta ($CLP, IVA incluido)',
+            'costo': 'Costo neto de compra ($CLP, sin IVA)',
             'stock': 'Stock disponible',
             'imagen_url': 'URL de imagen (opcional)',
             'descripcion': 'Descripción técnica',
             'visible': 'Visible en catálogo público',
         }
         help_texts = {
-            'precio': 'Ingresa el valor en pesos chilenos (sin decimales ni signos).',
+            'precio': 'Precio final al público, con IVA incluido (sin decimales ni signos).',
+            'costo': 'Lo que pagas al proveedor por unidad, sin IVA. Se usa para calcular márgenes y utilidades.',
             'stock': 'Cantidad de unidades en inventario para venta o cotización.',
             'imagen_url': 'Enlace público directo (JPG, PNG o WebP).',
             'visible': 'Desmarca esta casilla para ocultar el producto del catálogo público.',
@@ -46,6 +49,12 @@ class ProductoForm(forms.ModelForm):
             'precio': forms.NumberInput(attrs={
                 'class': 'campo-formulario',
                 'placeholder': 'Ej. 5990',
+                'min': '0',
+                'step': '1',
+            }),
+            'costo': forms.NumberInput(attrs={
+                'class': 'campo-formulario',
+                'placeholder': 'Ej. 3250',
                 'min': '0',
                 'step': '1',
             }),
@@ -88,6 +97,19 @@ class ProductoForm(forms.ModelForm):
         if stock is None or stock < 0:
             raise forms.ValidationError('El stock no puede ser un valor negativo.')
         return stock
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Opcional: si no se informa, queda en 0 y el producto no suma costo de venta.
+        self.fields['costo'].required = False
+
+    def clean_costo(self):
+        costo = self.cleaned_data.get('costo')
+        if costo is None:
+            return 0
+        if costo < 0:
+            raise forms.ValidationError('El costo no puede ser negativo.')
+        return costo
 
 
 class ConsultaClienteForm(forms.ModelForm):

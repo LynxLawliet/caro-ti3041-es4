@@ -21,3 +21,7 @@ Thumbs.db
 uso_ia_ES3_respaldo.md
 Pipfile
 Pipfile.lock
+
+# Archivos generados por extensiones del editor
+.claude/
+CLAUDE.md

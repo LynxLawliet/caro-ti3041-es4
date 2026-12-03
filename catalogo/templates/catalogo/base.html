@@ -25,20 +25,15 @@
 
                     <!-- Modo Administrativo: Centro (Gestión de la ferretería) -->
                     <nav class="header__nav header__nav--admin" id="menu-principal" aria-label="Navegación administrativa">
-                        <a href="{% url 'admin_landing' %}" class="nav-link {% if url_actual == 'admin_landing' %}nav-link--active{% endif %}" {% if url_actual == 'admin_landing' %}aria-current="page"{% endif %}>Resumen</a>
-                        <a href="{% url 'lista' %}" class="nav-link {% if url_actual == 'lista' %}nav-link--active{% endif %}" {% if url_actual == 'lista' %}aria-current="page"{% endif %}>Productos</a>
-                        <a href="{% url 'reporte_critico' %}" class="nav-link {% if url_actual == 'reporte_critico' %}nav-link--active{% endif %}" {% if url_actual == 'reporte_critico' %}aria-current="page"{% endif %}>Stock Crítico</a>
-                        <a href="{% url 'reporte_resumen' %}" class="nav-link {% if url_actual == 'reporte_resumen' %}nav-link--active{% endif %}" {% if url_actual == 'reporte_resumen' %}aria-current="page"{% endif %}>Reportes</a>
-                        <a href="{% url 'ventas' %}" class="nav-link {% if url_actual == 'ventas' %}nav-link--active{% endif %}" {% if url_actual == 'ventas' %}aria-current="page"{% endif %}>Ventas</a>
+                        <a href="{% url 'admin_landing' %}" class="nav-link {% if url_actual == 'admin_landing' %}nav-link--active{% endif %}" {% if url_actual == 'admin_landing' %}aria-current="page"{% endif %}>Panel</a>
+                        <a href="{% url 'lista' %}" class="nav-link">Catálogo</a>
+                        <a href="{% url 'reporte_resumen' %}" class="nav-link {% if url_actual == 'reporte_resumen' or url_actual == 'reporte_critico' %}nav-link--active{% endif %}" {% if url_actual == 'reporte_resumen' or url_actual == 'reporte_critico' %}aria-current="page"{% endif %}>Reportes</a>
+                        <a href="{% url 'ventas' %}" class="nav-link {% if url_actual == 'ventas' or url_actual == 'ventas_productos' %}nav-link--active{% endif %}" {% if url_actual == 'ventas' or url_actual == 'ventas_productos' %}aria-current="page"{% endif %}>Ventas</a>
                         <a href="{% url 'admin_consultas' %}" class="nav-link {% if url_actual == 'admin_consultas' or url_actual == 'responder_consulta' %}nav-link--active{% endif %}" {% if url_actual == 'admin_consultas' or url_actual == 'responder_consulta' %}aria-current="page"{% endif %}>Consultas{% if consultas_pendientes %} <span class="nav-badge" aria-label="{{ consultas_pendientes }} pendientes">{{ consultas_pendientes }}</span>{% endif %}</a>
-                        <a href="{% url 'admin_landing' %}#contenido-admin" class="nav-link">Contenido</a>
                     </nav>
 
                     <!-- Modo Administrativo: Derecha -->
                     <div class="nav-links header__actions">
-                        <a href="{% url 'inicio' %}" class="button button--outline-light button--small" title="Volver a la tienda pública">
-                            <span aria-hidden="true">↗</span> Ver tienda
-                        </a>
                         <details class="user-menu">
                             <summary class="user-menu__trigger" aria-label="Menú del usuario administrador">
                                 <span class="user-menu__avatar" aria-hidden="true">{{ request.user.username|first|upper }}</span>
@@ -50,12 +45,7 @@
                                     <strong>{{ request.user.username }}</strong>
                                     <span>Administrador</span>
                                 </div>
-                                <a href="{% url 'admin_landing' %}">Panel de control</a>
-                                <a href="{% url 'reporte_resumen' %}">Reporte por categoría</a>
-                                <a href="{% url 'reporte_critico' %}">Stock crítico</a>
-                                <a href="{% url 'ventas' %}">Ventas</a>
-                                <a href="{% url 'admin_consultas' %}">Consultas técnicas{% if consultas_pendientes %} ({{ consultas_pendientes }}){% endif %}</a>
-                                <a href="{% url 'lista' %}">Catálogo de productos</a>
+                                <a href="{% url 'inicio' %}">Ver tienda pública ↗</a>
                                 <a href="/admin/">Django Admin</a>
                                 <hr>
                                 <a href="{% url 'logout' %}" class="user-menu__logout">Cerrar sesión</a>
@@ -115,14 +105,6 @@
                                         <strong>{{ request.user.username }}</strong>
                                         <span>{% if es_admin %}Administrador{% else %}Cliente{% endif %}</span>
                                     </div>
-                                    {% if es_admin %}
-                                        <a href="{% url 'admin_landing' %}">Panel de administración</a>
-                                        <a href="{% url 'reporte_resumen' %}">Reporte por categoría</a>
-                                        <a href="{% url 'reporte_critico' %}">Stock crítico</a>
-                                        <a href="{% url 'ventas' %}">Ventas</a>
-                                        <a href="{% url 'admin_consultas' %}">Consultas técnicas{% if consultas_pendientes %} ({{ consultas_pendientes }}){% endif %}</a>
-                                        <hr>
-                                    {% endif %}
                                     <a href="{% url 'carrito' %}">Mi cotización</a>
                                     <a href="{% url 'contacto' %}">Atención técnica</a>
                                     <hr>
@@ -198,11 +180,6 @@
                     <li><a href="{% url 'inicio' %}#categorias">Categorías principales</a></li>
                     <li><a href="{% url 'lista' %}?categoria=Herramientas+manuales#catalogo">Herramientas manuales</a></li>
                     <li><a href="{% url 'lista' %}?categoria=Seguridad+industrial#catalogo">Seguridad industrial</a></li>
-                    {% if es_admin %}
-                        <li><a href="{% url 'reporte_resumen' %}">Reporte por categoría</a></li>
-                        <li><a href="{% url 'reporte_critico' %}">Reporte de stock crítico</a></li>
-                        <li><a href="{% url 'ventas' %}">Ventas</a></li>
-                    {% endif %}
                 </ul>
             </div>
             <div class="footer-col">

@@ -1,7 +1,8 @@
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Avg, Count, DecimalField, ExpressionWrapper, F, Max, Min, Q, Sum
+from django.db.models import Avg, Count, DecimalField, ExpressionWrapper, F, Q, Sum, Value
+from django.db.models.functions import Coalesce, TruncDate
 from django.core.mail import send_mail
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -12,6 +13,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.text import slugify
 
+from . import finanzas, graficos
 from .forms import ConsultaClienteForm, ProductoForm, RespuestaConsultaForm
 from .models import (
     Categoria,
@@ -182,136 +184,47 @@ def lista(request):
     return render(request, 'catalogo/lista.html', contexto)
 
 def admin_landing(request):
+    """Panel de administración: indicadores, inventario en tabla y textos del sitio."""
     if not request.user.is_authenticated or not request.user.is_staff:
         messages.error(request, 'Debes iniciar sesión con una cuenta administradora.')
         return redirect(f"{reverse('login')}?next={reverse('admin_landing')}")
 
-    productos = [
-        _producto_a_dict(producto)
-        for producto in Producto.objects.select_related('categoria').order_by('pk')
-    ]
-    contenido = cargar_contenido()
-    if request.method == 'POST':
-        accion = request.POST.get('accion')
-        if accion == 'guardar_contenido':
-            campos = CONTENIDO_POR_DEFECTO.keys()
-            contenido.update({campo: request.POST.get(campo, contenido.get(campo, '')) for campo in campos})
-            for campo in campos:
-                ContenidoSitio.objects.update_or_create(
-                    clave=campo,
-                    defaults={
-                        'valor': contenido[campo],
-                        'actualizado_por': request.user,
-                    },
-                )
-            RegistroAdministrativo.registrar(
-                usuario=request.user,
-                accion=RegistroAdministrativo.Accion.ACTUALIZACION,
-                modelo="ContenidoSitio",
-                resumen="Se actualizaron los textos visibles de la página.",
+    if request.method == 'POST' and request.POST.get('accion') == 'guardar_contenido':
+        contenido = cargar_contenido()
+        for campo in CONTENIDO_POR_DEFECTO:
+            ContenidoSitio.objects.update_or_create(
+                clave=campo,
+                defaults={
+                    'valor': request.POST.get(campo, contenido.get(campo, '')),
+                    'actualizado_por': request.user,
+                },
             )
-            messages.success(request, 'Los textos visibles de la Landingpage fueron actualizados.')
-        elif accion == 'guardar_producto':
-            try:
-                producto_id = int(request.POST.get('producto_id', ''))
-                producto = Producto.objects.get(pk=producto_id)
-                nombre = request.POST.get('nombre', '').strip()
-                categoria_nombre = request.POST.get('categoria', '').strip()
-                stock = int(request.POST.get('stock', '0'))
-                precio = int(request.POST.get('precio', producto.precio))
-                if not nombre or not categoria_nombre:
-                    raise ValueError
-                if stock < 0 or precio < 0:
-                    raise ValueError
-                with transaction.atomic():
-                    categoria, _ = Categoria.objects.get_or_create(nombre=categoria_nombre)
-                    producto.nombre = nombre
-                    producto.categoria = categoria
-                    producto.descripcion = request.POST.get('descripcion', '').strip()
-                    producto.imagen_url = request.POST.get('imagen_url', '').strip()
-                    producto.precio = precio
-                    producto.stock = stock
-                    producto.visible = request.POST.get('visible') == 'on'
-                    producto.full_clean()
-                    producto.save()
-                RegistroAdministrativo.registrar(
-                    usuario=request.user,
-                    accion=RegistroAdministrativo.Accion.ACTUALIZACION,
-                    modelo="Producto",
-                    objeto_id=producto_id,
-                    resumen=f'Se actualizó el producto "{producto.nombre}".',
-                )
-                messages.success(request, f'El producto "{producto.nombre}" fue actualizado.')
-            except (Producto.DoesNotExist, TypeError, ValueError, ValidationError):
-                messages.error(request, 'No se pudo actualizar el producto. Revisa los campos.')
-        elif accion == 'crear_producto':
-            try:
-                nombre = request.POST.get('nombre', '').strip()
-                categoria_nombre = request.POST.get('categoria', '').strip()
-                precio = int(request.POST.get('precio', '0'))
-                stock = int(request.POST.get('stock', '0'))
-                if not nombre or not categoria_nombre or precio < 0 or stock < 0:
-                    raise ValueError
-                with transaction.atomic():
-                    categoria, _ = Categoria.objects.get_or_create(nombre=categoria_nombre)
-                    producto = Producto(
-                        nombre=nombre,
-                        categoria=categoria,
-                        precio=precio,
-                        stock=stock,
-                        imagen_url=request.POST.get('imagen_url', '').strip(),
-                        descripcion=request.POST.get('descripcion', '').strip(),
-                        visible=request.POST.get('visible') == 'on',
-                    )
-                    producto.full_clean()
-                    producto.save()
-                RegistroAdministrativo.registrar(
-                    usuario=request.user,
-                    accion=RegistroAdministrativo.Accion.CREACION,
-                    modelo="Producto",
-                    objeto_id=producto.pk,
-                    resumen=f'Se añadió el producto "{nombre}" al catálogo.',
-                )
-                messages.success(request, f'El producto "{nombre}" fue añadido al catálogo.')
-            except (TypeError, ValueError, ValidationError):
-                messages.error(request, 'No se pudo añadir el producto. Revisa nombre, precio y stock.')
-        elif accion == 'eliminar_producto':
-            try:
-                producto_id = int(request.POST.get('producto_id', ''))
-                producto = Producto.objects.get(pk=producto_id)
-                nombre = producto.nombre
-                producto.delete()
-                carrito = request.session.get('carrito', {})
-                carrito.pop(str(producto_id), None)
-                request.session['carrito'] = carrito
-                request.session.modified = True
-                RegistroAdministrativo.registrar(
-                    usuario=request.user,
-                    accion=RegistroAdministrativo.Accion.ELIMINACION,
-                    modelo="Producto",
-                    objeto_id=producto_id,
-                    resumen=f'Se eliminó el producto "{nombre}" del catálogo.',
-                )
-                messages.success(request, f'El producto "{nombre}" fue eliminado del catálogo.')
-            except (Producto.DoesNotExist, TypeError, ValueError):
-                messages.error(request, 'No se pudo eliminar el producto seleccionado.')
+        RegistroAdministrativo.registrar(
+            usuario=request.user,
+            accion=RegistroAdministrativo.Accion.ACTUALIZACION,
+            modelo="ContenidoSitio",
+            resumen="Se actualizaron los textos visibles de la página.",
+        )
+        messages.success(request, 'Los textos visibles de la Landingpage fueron actualizados.')
+        return redirect(f"{reverse('admin_landing')}#contenido-admin")
 
-    productos = [
-        _producto_a_dict(producto)
-        for producto in Producto.objects.select_related('categoria').order_by('pk')
-    ]
-    contenido = cargar_contenido()
-    kpis = {
-        'total_productos': len(productos),
-        'total_criticos': sum(1 for p in productos if p['stock'] <= 5),
-        'total_agotados': sum(1 for p in productos if p['stock'] == 0),
-        'total_visibles': sum(1 for p in productos if p.get('visible')),
-    }
+    productos = Producto.objects.select_related('categoria').order_by('nombre')
+    kpis = Producto.objects.aggregate(
+        total_productos=Count('id'),
+        total_visibles=Count('id', filter=Q(visible=True)),
+        total_criticos=Count('id', filter=Q(stock__lte=5)),
+        total_agotados=Count('id', filter=Q(stock=0)),
+    )
+    kpis.update(Pedido.objects.filter(estado=Pedido.Estado.CONFIRMADO).aggregate(
+        total_vendido=Sum('total'),
+        pedidos_confirmados=Count('id'),
+    ))
     return render(request, 'catalogo/admin_landing.html', {
         'productos': productos,
-        'contenido': contenido,
+        'categorias': Categoria.objects.order_by('nombre'),
         'kpis': kpis,
     })
+
 
 def detalle(request, producto_id):
     productos = _productos_disponibles()
@@ -734,17 +647,18 @@ ORDEN_RESUMEN = {
     'nombre': 'nombre',
     'productos': 'total_productos',
     'stock': 'stock_total',
+    'valor': 'valor_costo',
     'precio': 'promedio_precio',
 }
 
 
 def reporte_resumen(request):
     """
-    Vista del Reporte 1 (Agrupación):
-    Restringida exclusivamente a administradores.
-    Agrupa los productos por categoría con annotate (Count, Avg, Sum, Min, Max) y calcula
-    métricas globales con aggregate. Admite un doble filtro (texto de categoría y
-    "solo con stock") y ordenamiento por nombre, cantidad de productos, stock o precio promedio.
+    Reporte 1: Inventario y resultados por categoría (solo administradores).
+    - Inventario: annotate por categoría (productos, stock, agotados, críticos, valor a costo y a precio).
+    - Ventas: aggregate/annotate sobre DetallePedido de pedidos confirmados (ingresos, costo de venta).
+    - Resultados: IVA débito/crédito, margen bruto, IDPC según régimen y utilidad neta estimada (finanzas.py).
+    - Gráficos SVG descargables; las tablas se exportan a CSV desde el panel Imprimir / Descargar.
     """
     if not _es_administrador(request):
         messages.error(request, 'Acceso restringido: Los reportes son de uso exclusivo para administradores.')
@@ -753,44 +667,129 @@ def reporte_resumen(request):
     q = request.GET.get('q', '').strip()
     solo_con_stock = request.GET.get('con_stock') == '1'
     orden, direccion = _orden_desde_get(request, ORDEN_RESUMEN, 'nombre')
+    regimen = request.GET.get('regimen', finanzas.REGIMEN_POR_DEFECTO)
+    if regimen not in finanzas.REGIMENES:
+        regimen = finanzas.REGIMEN_POR_DEFECTO
+    desde = parse_date(request.GET.get('desde', '').strip() or '')
+    hasta = parse_date(request.GET.get('hasta', '').strip() or '')
+    try:
+        gastos_operacionales = max(int(request.GET.get('gastos', 0) or 0), 0)
+    except (TypeError, ValueError):
+        gastos_operacionales = 0
 
+    monto = DecimalField(max_digits=16, decimal_places=0)
+
+    # --- Inventario por categoría (annotate) ---
     categorias = Categoria.objects.all()
     if q:
         categorias = categorias.filter(nombre__icontains=q)
     categorias = categorias.annotate(
         total_productos=Count('productos'),
+        stock_total=Coalesce(Sum('productos__stock'), 0),
+        agotados=Count('productos', filter=Q(productos__stock=0)),
+        criticos=Count('productos', filter=Q(productos__stock__gt=0, productos__stock__lte=5)),
         promedio_precio=Avg('productos__precio'),
-        stock_total=Sum('productos__stock'),
-        precio_minimo=Min('productos__precio'),
-        precio_maximo=Max('productos__precio'),
+        valor_costo=Coalesce(Sum(F('productos__costo') * F('productos__stock'), output_field=monto), Value(0, output_field=monto)),
+        valor_venta=Coalesce(Sum(F('productos__precio') * F('productos__stock'), output_field=monto), Value(0, output_field=monto)),
     )
     if solo_con_stock:
         categorias = categorias.filter(stock_total__gt=0)
-
-    campo = ORDEN_RESUMEN[orden]
     prefijo = '-' if direccion == 'desc' else ''
-    categorias_reporte = list(categorias.order_by(f'{prefijo}{campo}', 'nombre'))
+    categorias_reporte = list(categorias.order_by(f'{prefijo}{ORDEN_RESUMEN[orden]}', 'nombre'))
+    ids = [c.pk for c in categorias_reporte]
 
-    # Las métricas globales respetan los mismos filtros, para que cuadren con la tabla.
-    metricas_globales = Producto.objects.filter(
-        categoria_id__in=[c.pk for c in categorias_reporte]
-    ).aggregate(
+    metricas_globales = Producto.objects.filter(categoria_id__in=ids).aggregate(
         gran_total_productos=Count('id'),
-        gran_total_stock=Sum('stock'),
+        gran_total_stock=Coalesce(Sum('stock'), 0),
         promedio_precio_global=Avg('precio'),
-        precio_mas_alto=Max('precio'),
-        precio_mas_bajo=Min('precio'),
+        total_agotados=Count('id', filter=Q(stock=0)),
+        valor_costo=Coalesce(Sum(F('costo') * F('stock'), output_field=monto), Value(0, output_field=monto)),
+        valor_venta=Coalesce(Sum(F('precio') * F('stock'), output_field=monto), Value(0, output_field=monto)),
     )
+
+    # --- Ventas por categoría (pedidos confirmados, en el rango de fechas) ---
+    lineas = DetallePedido.objects.filter(
+        pedido__estado=Pedido.Estado.CONFIRMADO,
+        producto__categoria_id__in=ids,
+    )
+    if desde:
+        lineas = lineas.filter(pedido__creado_en__date__gte=desde)
+    if hasta:
+        lineas = lineas.filter(pedido__creado_en__date__lte=hasta)
+    ventas_por_categoria = {
+        fila['producto__categoria']: fila
+        for fila in lineas.values('producto__categoria').annotate(
+            unidades=Sum('cantidad'),
+            ventas_brutas=Sum(F('cantidad') * F('precio_unitario'), output_field=monto),
+            costo_venta=Sum(F('cantidad') * F('costo_unitario'), output_field=monto),
+        )
+    }
+
+    valor_total = metricas_globales['valor_costo'] or 0
+    for cat in categorias_reporte:
+        venta = ventas_por_categoria.get(cat.pk, {})
+        cat.participacion = finanzas.margen_porcentual(cat.valor_costo, valor_total)
+        cat.unidades_vendidas = venta.get('unidades') or 0
+        cat.ventas_brutas = venta.get('ventas_brutas') or 0
+        cat.ventas_netas = finanzas.neto_desde_bruto(cat.ventas_brutas)
+        cat.costo_venta = venta.get('costo_venta') or 0
+        cat.margen_bruto = cat.ventas_netas - cat.costo_venta
+        cat.margen_pct = finanzas.margen_porcentual(cat.margen_bruto, cat.ventas_netas)
+
+    resultados = finanzas.estado_resultados(
+        sum(c.ventas_brutas for c in categorias_reporte),
+        sum(c.costo_venta for c in categorias_reporte),
+        gastos_operacionales,
+        regimen,
+    )
+    resultados['unidades_vendidas'] = sum(c.unidades_vendidas for c in categorias_reporte)
+
+    con_ventas = [c for c in categorias_reporte if c.ventas_brutas]
+    graficos_svg = {
+        'resultados_categoria': graficos.barras_agrupadas(
+            [c.nombre for c in con_ventas],
+            [
+                ('Ingresos netos', '#20292d', [c.ventas_netas for c in con_ventas]),
+                ('Costo de venta', '#c84a3a', [c.costo_venta for c in con_ventas]),
+                ('Margen bruto', '#2e8b57', [c.margen_bruto for c in con_ventas]),
+            ],
+            'Ingresos netos vs costo de venta por categoría',
+        ) if con_ventas else '',
+        'cascada': graficos.cascada(
+            [
+                ('Ventas netas', resultados['ventas_netas'], 'total'),
+                ('Costo de venta', resultados['costo_venta'], 'resta'),
+                ('Gastos operac.', resultados['gastos_operacionales'], 'resta'),
+                ('Impuesto renta', resultados['impuesto_renta'], 'resta'),
+                ('Utilidad neta', resultados['utilidad_neta'], 'total'),
+            ],
+            'Estado de resultados: de las ventas a la utilidad neta',
+        ),
+        'inventario': graficos.dona(
+            [(c.nombre, c.valor_costo) for c in sorted(categorias_reporte, key=lambda c: -c.valor_costo) if c.valor_costo],
+            'Valor del inventario a costo por categoría',
+            centro=graficos._clp(valor_total),
+        ) if valor_total else '',
+    }
 
     contexto = {
         'categorias_reporte': categorias_reporte,
         'metricas_globales': metricas_globales,
+        'resultados': resultados,
+        'graficos': graficos_svg,
+        'regimenes': finanzas.REGIMENES,
+        'regimen': regimen,
+        'regimen_nombre': finanzas.REGIMENES[regimen]['nombre'],
+        'tasa_iva_pct': int(finanzas.TASA_IVA * 100),
+        'gastos': gastos_operacionales,
+        'desde': desde.isoformat() if desde else '',
+        'hasta': hasta.isoformat() if hasta else '',
         'q': q,
         'solo_con_stock': solo_con_stock,
         'orden': orden,
         'direccion': direccion,
-        'titulo_reporte': 'Reporte de Productos por Categoría',
-        'subtitulo_reporte': 'Agrupación estadística con cálculo de existencias y valores promedio por familia técnica.',
+        'titulo_reporte': 'Inventario y resultados por categoría',
+        'subtitulo_reporte': 'Dónde está invertido el inventario, cuánto vende cada categoría y qué queda después de IVA, costos e impuestos.',
         'contenido': cargar_contenido(),
     }
     return render(request, 'catalogo/reporte_resumen.html', contexto)
@@ -903,22 +902,9 @@ def ventas(request):
         ticket_promedio=Avg('total', filter=confirmados),
     )
 
-    ingreso_linea = ExpressionWrapper(
-        F('cantidad') * F('precio_unitario'),
-        output_field=DecimalField(max_digits=14, decimal_places=0),
-    )
-    mas_vendidos = (
-        DetallePedido.objects
-        .filter(pedido__in=pedidos.filter(confirmados))
-        .values('nombre_producto')
-        .annotate(unidades=Sum('cantidad'), ingresos=Sum(ingreso_linea))
-        .order_by('-ingresos', 'nombre_producto')[:5]
-    )
-
     contexto = {
         'pedidos': listado,
         'totales': totales,
-        'mas_vendidos': mas_vendidos,
         'estados': Pedido.Estado.choices,
         'estado': estado,
         'cliente': cliente,
@@ -931,6 +917,138 @@ def ventas(request):
         'contenido': cargar_contenido(),
     }
     return render(request, 'catalogo/ventas.html', contexto)
+
+
+ORDEN_VENTAS_PRODUCTOS = {
+    'fecha': 'pedido__creado_en',
+    'producto': 'nombre_producto',
+    'categoria': 'categoria_nombre',
+    'cantidad': 'cantidad',
+    'subtotal': 'importe',
+}
+
+
+PALETA_GRAFICOS = [
+    '#f9b313', '#20292d', '#2e8b57', '#c84a3a', '#3b7dd8', '#8a5a00', '#7a8a8f', '#9b59b6',
+    '#17a2a2', '#e67e22', '#5d6d7e', '#c0392b', '#27ae60', '#2c3e8f', '#b7950b',
+]
+
+
+def _con_porcentaje(filas, campo, referencia):
+    """Agrega a cada fila el % de `campo` respecto de `referencia` (para dibujar barras)."""
+    for fila in filas:
+        valor = fila[campo] or 0
+        fila['porcentaje'] = round(float(valor) * 100 / float(referencia), 1) if referencia else 0
+    return filas
+
+
+def ventas_productos(request):
+    """
+    Ventas descompuestas por producto (solo administradores).
+    Cada fila es un producto vendido dentro de un pedido (DetallePedido), lo que permite
+    buscar por nombre y categoría y calcular los materiales más comprados.
+    Los totales, rankings y series se calculan con aggregate/annotate del ORM.
+    """
+    if not _es_administrador(request):
+        messages.error(request, 'Acceso restringido: Las ventas son de uso exclusivo para administradores.')
+        return redirect('lista')
+
+    q = request.GET.get('q', '').strip()
+    categoria_id = request.GET.get('categoria', '').strip()
+    categoria_id = int(categoria_id) if categoria_id.isdigit() else None
+    estado = request.GET.get('estado', Pedido.Estado.CONFIRMADO).strip()
+    if estado not in Pedido.Estado.values and estado != 'todos':
+        estado = Pedido.Estado.CONFIRMADO
+    desde = parse_date(request.GET.get('desde', '').strip() or '')
+    hasta = parse_date(request.GET.get('hasta', '').strip() or '')
+    orden, direccion = _orden_desde_get(request, ORDEN_VENTAS_PRODUCTOS, 'fecha', 'desc')
+
+    subtotal = ExpressionWrapper(
+        F('cantidad') * F('precio_unitario'),
+        output_field=DecimalField(max_digits=14, decimal_places=0),
+    )
+    lineas = DetallePedido.objects.annotate(
+        importe=subtotal,
+        categoria_nombre=Coalesce('producto__categoria__nombre', Value('Sin categoría')),
+    )
+    if estado != 'todos':
+        lineas = lineas.filter(pedido__estado=estado)
+    if q:
+        lineas = lineas.filter(nombre_producto__icontains=q)
+    if categoria_id is not None:
+        lineas = lineas.filter(producto__categoria_id=categoria_id)
+    if desde:
+        lineas = lineas.filter(pedido__creado_en__date__gte=desde)
+    if hasta:
+        lineas = lineas.filter(pedido__creado_en__date__lte=hasta)
+
+    totales = lineas.aggregate(
+        unidades=Sum('cantidad'),
+        ingresos=Sum('importe'),
+        lineas=Count('id'),
+        pedidos=Count('pedido', distinct=True),
+        productos_distintos=Count('nombre_producto', distinct=True),
+    )
+    ingresos_totales = totales['ingresos'] or 0
+    totales['ticket_linea'] = (ingresos_totales / totales['lineas']) if totales['lineas'] else 0
+
+    # Ranking de materiales más comprados (por unidades)
+    top_productos = list(
+        lineas.values('nombre_producto', 'categoria_nombre')
+        .annotate(unidades=Sum('cantidad'), ingresos=Sum('importe'), pedidos=Count('pedido', distinct=True))
+        .order_by('-unidades', '-ingresos', 'nombre_producto')[:10]
+    )
+    _con_porcentaje(top_productos, 'unidades', top_productos[0]['unidades'] if top_productos else 0)
+
+    # Participación de cada categoría en los ingresos
+    por_categoria = list(
+        lineas.values('categoria_nombre')
+        .annotate(unidades=Sum('cantidad'), ingresos=Sum('importe'), productos=Count('nombre_producto', distinct=True))
+        .order_by('-ingresos', 'categoria_nombre')
+    )
+    _con_porcentaje(por_categoria, 'ingresos', ingresos_totales)
+    # Gráfico de dona: cada categoría ocupa un tramo de un conic-gradient de CSS
+    tramos, acumulado = [], 0.0
+    for indice, fila in enumerate(por_categoria):
+        fila['color'] = PALETA_GRAFICOS[indice % len(PALETA_GRAFICOS)]
+        fin = acumulado + fila['porcentaje']
+        tramos.append(f"{fila['color']} {acumulado:.1f}% {fin:.1f}%")
+        acumulado = fin
+    dona_gradiente = ', '.join(tramos)
+
+    # Evolución diaria de ingresos (últimos 30 días con ventas)
+    por_dia = list(
+        lineas.annotate(dia=TruncDate('pedido__creado_en'))
+        .values('dia')
+        .annotate(ingresos=Sum('importe'), unidades=Sum('cantidad'))
+        .order_by('-dia')[:30]
+    )[::-1]
+    _con_porcentaje(por_dia, 'ingresos', max((d['ingresos'] or 0 for d in por_dia), default=0))
+
+    prefijo = '-' if direccion == 'desc' else ''
+    listado = lineas.select_related('pedido').order_by(f'{prefijo}{ORDEN_VENTAS_PRODUCTOS[orden]}', '-pk')
+
+    contexto = {
+        'lineas': listado,
+        'totales': totales,
+        'top_productos': top_productos,
+        'por_categoria': por_categoria,
+        'por_dia': por_dia,
+        'dona_gradiente': dona_gradiente,
+        'categorias': Categoria.objects.order_by('nombre'),
+        'estados': Pedido.Estado.choices,
+        'q': q,
+        'categoria_id': categoria_id,
+        'estado': estado,
+        'desde': desde.isoformat() if desde else '',
+        'hasta': hasta.isoformat() if hasta else '',
+        'orden': orden,
+        'direccion': direccion,
+        'titulo_reporte': 'Productos vendidos',
+        'subtitulo_reporte': 'Cada pedido descompuesto en sus productos: qué materiales se compran más y en qué categorías.',
+        'contenido': cargar_contenido(),
+    }
+    return render(request, 'catalogo/ventas_productos.html', contexto)
 
 
 def contacto(request):

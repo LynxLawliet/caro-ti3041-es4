@@ -16,24 +16,6 @@
     padding: 0 1.25rem;
 }
 
-.reporte-migas {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.85rem;
-    color: var(--color-text-muted, #687276);
-    margin-bottom: 1.25rem;
-}
-
-.reporte-migas a {
-    color: var(--color-ink, #20292d);
-    text-decoration: underline;
-}
-
-.reporte-migas a:hover {
-    color: var(--color-yellow-hover, #d88e00);
-}
-
 /* Encabezado y barra de navegación entre reportes */
 .reporte-cabecera {
     display: flex;
@@ -301,12 +283,6 @@
     border: 1px solid rgba(216, 142, 0, 0.4);
 }
 
-.badge-estado--ok {
-    background-color: #eafaf1;
-    color: var(--color-success, #2e8b57);
-    border: 1px solid rgba(46, 139, 87, 0.3);
-}
-
 /* Estado vacío */
 .reporte-vacio {
     padding: 3.5rem 1.5rem;
@@ -343,38 +319,275 @@
 }
 
 /* Modo de impresión / Exportar informe */
+
+/* ==========================================================================
+   GRÁFICOS DE VENTAS (CSS puro, sin librerías)
+   ========================================================================== */
+.graficos-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.75rem;
+}
+
+.grafico-card {
+    padding: 1.25rem 1.4rem;
+    border: 1px solid var(--color-border, #d9dedc);
+    border-radius: var(--radius-md, 0.65rem);
+    background: var(--color-surface, #fff);
+    box-shadow: var(--shadow-card, 0 0.5rem 1.5rem rgba(20, 28, 31, 0.08));
+}
+
+.grafico-card--ancho { grid-column: 1 / -1; }
+
+.grafico-card__header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.grafico-card__header h2 { margin: 0; font-size: 1.1rem; }
+.grafico-card__header span { color: var(--color-text-muted, #687276); font-size: 0.82rem; }
+
+/* Barras horizontales */
+.barras { display: grid; gap: 0.8rem; margin: 0; padding: 0; list-style: none; }
+.barras__texto { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.88rem; }
+.barras__nombre { overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.barras__valor { flex-shrink: 0; font-weight: 700; color: var(--color-ink, #20292d); }
+.barras__pista { height: 0.6rem; margin: 0.3rem 0 0.2rem; border-radius: 999px; background: #eceeed; overflow: hidden; }
+.barras__relleno { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f9b313, #d88e00); }
+.barras__meta { color: var(--color-text-muted, #687276); font-size: 0.76rem; }
+
+/* Dona */
+.dona-wrap { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; }
+.dona {
+    position: relative;
+    flex-shrink: 0;
+    width: 170px;
+    height: 170px;
+    border-radius: 50%;
+}
+.dona__centro {
+    position: absolute;
+    inset: 26%;
+    display: grid;
+    place-content: center;
+    border-radius: 50%;
+    background: var(--color-surface, #fff);
+    color: var(--color-text-muted, #687276);
+    font-size: 0.76rem;
+    text-align: center;
+}
+.dona__centro strong { color: var(--color-ink, #20292d); font-size: 1.5rem; line-height: 1; }
+
+.leyenda { flex: 1 1 200px; display: grid; gap: 0.55rem; margin: 0; padding: 0; list-style: none; }
+.leyenda li {
+    display: grid;
+    grid-template-columns: 0.8rem 1fr auto;
+    grid-template-areas: "color nombre valor" ". detalle detalle";
+    column-gap: 0.55rem;
+    align-items: center;
+    font-size: 0.86rem;
+}
+.leyenda__color { grid-area: color; width: 0.8rem; height: 0.8rem; border-radius: 3px; }
+.leyenda__nombre { grid-area: nombre; font-weight: 700; }
+.leyenda__valor { grid-area: valor; font-weight: 800; }
+.leyenda__detalle { grid-area: detalle; color: var(--color-text-muted, #687276); font-size: 0.76rem; }
+
+/* Columnas verticales */
+.columnas {
+    display: flex;
+    gap: 0.5rem;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+}
+.columnas__item {
+    display: flex;
+    flex: 1 0 3.2rem;
+    flex-direction: column;
+    max-width: 5rem;
+}
+.columnas__pista {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    height: 210px;
+    border-bottom: 1px solid var(--color-border, #d9dedc);
+}
+.columnas__barra {
+    width: 70%;
+    min-height: 3px;
+    border-radius: 6px 6px 0 0;
+    background: var(--color-ink, #20292d);
+    transition: background 150ms ease;
+}
+.columnas__item:hover .columnas__barra { background: var(--color-yellow, #f9b313); }
+.columnas__valor { margin-bottom: 0.25rem; color: var(--color-text-muted, #687276); font-size: 0.66rem; white-space: nowrap; }
+.columnas__etiqueta { margin-top: 0.35rem; color: var(--color-text-muted, #687276); font-size: 0.74rem; text-align: center; }
+
+@media (max-width: 860px) {
+    .graficos-grid { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
+   INVENTARIO Y RESULTADOS POR CATEGORÍA
+   ========================================================================== */
+.grafico-svg { margin: 0; }
+.grafico-svg svg { display: block; width: 100%; height: auto; }
+.grafico-svg figcaption { margin-top: 0.6rem; color: var(--color-text-muted, #687276); font-size: 0.8rem; }
+
+.grafico-descargas { display: inline-flex; gap: 0.35rem; }
+.boton-descarga {
+    padding: 0.25rem 0.65rem;
+    border: 1px solid var(--color-border, #d9dedc);
+    border-radius: 6px;
+    background: var(--color-paper, #f4f5f2);
+    color: var(--color-ink, #20292d);
+    font-size: 0.76rem;
+    font-weight: 800;
+    cursor: pointer;
+}
+.boton-descarga:hover,
+.boton-descarga:focus-visible { border-color: var(--color-yellow, #f9b313); background: #fff8e6; }
+
+.finanzas-grid {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 1.25rem;
+    margin-bottom: 1.75rem;
+    align-items: start;
+}
+
+.tabla-resultados td { padding: 0.6rem 1.1rem; }
+.tabla-resultados .fila-resta td { color: var(--color-text-muted, #687276); }
+.tabla-resultados .fila-total td { font-weight: 800; border-top: 1px solid var(--color-border, #d9dedc); }
+.tabla-resultados .fila-final td {
+    font-weight: 900;
+    font-size: 1.02rem;
+    background: #fff8e6;
+    border-top: 2px solid var(--color-ink, #20292d);
+}
+.tabla-resultados small { color: var(--color-text-muted, #687276); font-weight: 600; }
+
+.nota-finanzas {
+    margin: 0;
+    padding: 0.9rem 1.1rem 1.1rem;
+    color: var(--color-text-muted, #687276);
+    font-size: 0.78rem;
+    line-height: 1.5;
+}
+
+.mini-barra {
+    display: block;
+    height: 4px;
+    margin: 0.3rem 0 0.15rem auto;
+    width: 90px;
+    border-radius: 999px;
+    background: #eceeed;
+    overflow: hidden;
+}
+.mini-barra span { display: block; height: 100%; background: var(--color-yellow, #f9b313); }
+
+.texto-suave { color: var(--color-text-muted, #687276); }
+.texto-peligro { color: var(--color-danger, #c84a3a); }
+
+@media (max-width: 860px) {
+    .finanzas-grid { grid-template-columns: 1fr; }
+}
+
+.reporte-tabla--compacta { font-size: 0.84rem; }
+.reporte-tabla--compacta th,
+.reporte-tabla--compacta td { padding: 0.65rem 0.7rem; }
+.reporte-tabla--compacta th { font-size: 0.7rem; white-space: nowrap; }
+.reporte-tabla--compacta td:first-child { min-width: 9.5rem; }
+.reporte-tabla--compacta .badge-estado { display: inline-block; margin: 1px 0; white-space: nowrap; }
+
+/* ==========================================================================
+   PANEL IMPRIMIR / DESCARGAR
+   ========================================================================== */
+.panel-exportar { position: relative; }
+.panel-exportar > summary { list-style: none; cursor: pointer; }
+.panel-exportar > summary::-webkit-details-marker { display: none; }
+.panel-exportar__cuerpo {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.5rem);
+    z-index: 50;
+    width: min(320px, calc(100vw - 2rem));
+    padding: 1rem;
+    border: 1px solid var(--color-border, #d9dedc);
+    border-radius: var(--radius-md, 0.65rem);
+    background: var(--color-surface, #fff);
+    box-shadow: 0 16px 40px rgba(24, 32, 36, 0.18);
+}
+.panel-exportar__titulo { margin: 0 0 0.5rem; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted, #687276); }
+.panel-exportar__lista { display: grid; gap: 0.2rem; margin: 0.35rem 0 0.8rem; padding-left: 0.9rem; border-left: 2px solid var(--color-border, #d9dedc); }
+.panel-exportar__opcion { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; font-size: 0.86rem; cursor: pointer; }
+.panel-exportar__opcion--todo { font-weight: 800; }
+.panel-exportar__opcion input { width: 1rem; height: 1rem; accent-color: var(--color-ink, #20292d); }
+.panel-exportar__acciones { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.panel-exportar__estado { margin: 0.6rem 0 0; min-height: 1em; color: var(--color-text-muted, #687276); font-size: 0.8rem; }
+
+.solo-impresion { display: none; }
+
+/* ==========================================================================
+   IMPRESIÓN: solo el contenido del reporte (sin menú, pie, filtros ni botones)
+   ========================================================================== */
 @media print {
+    /* Horizontal: las tablas de 10 columnas y los gráficos caben sin cortes */
+    @page { size: A4 landscape; margin: 12mm 12mm; }
+
+    html, body { background: #fff !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
     .site-header,
     .site-footer,
-    .reporte-migas,
-    .reporte-selector-tabs,
+    .mensajes,
+    .reporte-cabecera-acciones,
     .filtro-umbral-card,
-    .reporte-cabecera-acciones button,
-    .col-centro,
-    .button {
-        display: none !important;
-    }
+    .grafico-descargas,
+    .no-imprimir { display: none !important; }
 
-    body,
-    .reporte-seccion {
-        background: #ffffff !important;
-        padding: 0 !important;
-    }
+    .solo-impresion { display: block; margin-top: 0.35rem; font-size: 0.8rem; color: #687276; }
 
-    .reporte-contenedor {
-        max-width: 100% !important;
-        padding: 0 !important;
-    }
+    .reporte-seccion { padding: 0 !important; min-height: 0; background: #fff !important; }
+    .reporte-contenedor { max-width: 100% !important; padding: 0 !important; }
+    .reporte-cabecera { margin-bottom: 1rem; padding-bottom: 0.75rem; }
+    .reporte-titulos h1 { font-size: 1.6rem; }
 
-    .reporte-tabla-card {
+    .metricas-grid { grid-template-columns: repeat(4, 1fr); gap: 0.6rem; margin-bottom: 1rem; }
+    .metrica-card { padding: 0.7rem 0.8rem; box-shadow: none; }
+    .metrica-card__valor { font-size: 1.3rem; }
+
+    .graficos-grid, .finanzas-grid { display: block; margin-bottom: 0; }
+    .grafico-card, .metricas-grid, .finanzas-grid > * {
         box-shadow: none !important;
-        border: 1px solid #20292d !important;
+        break-inside: avoid;
+        margin-bottom: 1rem;
     }
-
-    .reporte-tabla th {
-        background-color: #20292d !important;
-        color: #ffffff !important;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-    }
+    .reporte-tabla-card { box-shadow: none !important; border: 1px solid #20292d !important; margin-bottom: 1rem; }
+    .reporte-tabla-responsive { overflow: visible !important; }
+    .reporte-tabla { font-size: 0.72rem; }
+    .reporte-tabla th, .reporte-tabla td { padding: 0.35rem 0.45rem; }
+    .reporte-tabla th { background-color: #20292d !important; color: #fff !important; }
+    .reporte-tabla thead { display: table-header-group; }
+    .reporte-tabla tfoot { display: table-row-group; } /* el total aparece una sola vez, al final */
+    .reporte-tabla tr { break-inside: avoid; }
+    .reporte-tabla--compacta { font-size: 0.66rem; }
+    .reporte-tabla--compacta th,
+    .reporte-tabla--compacta td { padding: 0.3rem 0.3rem; }
+    .reporte-tabla--compacta th { white-space: normal; font-size: 0.56rem; letter-spacing: 0; }
+    .reporte-tabla--compacta .badge-estado { font-size: 0.55rem; padding: 0.05rem 0.3rem; }
+    .reporte-tabla--compacta small { font-size: 0.55rem; }
+    .reporte-tabla--compacta td:first-child { min-width: 0; }
+    .mini-barra { display: none; }
+    .reporte-tabla-card { overflow: visible !important; }
+    .columnas { overflow: visible; }
+    .grafico-svg svg { width: auto; max-width: 100%; max-height: 95mm; margin: 0 auto; }
+    .columnas__pista { height: 140px; }
+    a { color: inherit; text-decoration: none; }
 }
+

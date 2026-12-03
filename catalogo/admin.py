@@ -1,11 +1,13 @@
 from django.contrib import admin
 
+from .forms import ProductoForm
 from .models import ConsultaCliente, Producto
 
 
 @admin.register(Producto)
 class ProductoAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "categoria", "precio", "stock", "visible")
+    form = ProductoForm  # el costo es opcional (queda en 0 si no se informa)
+    list_display = ("nombre", "categoria", "precio", "costo", "stock", "visible")
     list_display_links = ("nombre",)
     list_editable = ("precio", "stock", "visible")
     list_filter = ("categoria", "visible")

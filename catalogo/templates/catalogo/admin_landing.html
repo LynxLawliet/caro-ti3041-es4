@@ -4,301 +4,285 @@
 {% block title %}Administración | {{ contenido.marca }}{% endblock %}
 
 {% block extra_css %}
-    <link rel="stylesheet" href="{% static 'catalogo/css/admin.css' %}?v=2.4">
+    <link rel="stylesheet" href="{% static 'catalogo/css/admin.css' %}?v=3.0">
 {% endblock %}
 
 {% block content %}
     <section class="admin-shell" aria-labelledby="titulo-administracion">
-        <div class="admin-heading">
+        <header class="admin-heading">
             <div class="admin-heading-copy">
-                <p class="admin-overline"><span aria-hidden="true"></span> Espacio de trabajo</p>
+                <p class="admin-overline">Espacio de trabajo · {{ request.user.username }}</p>
                 <h1 id="titulo-administracion">Panel de administración</h1>
-                <p class="bajada">Gestiona tu catálogo y mantén actualizada la información que ven tus clientes.</p>
+                <p class="bajada">Inventario, indicadores y textos del sitio en un solo lugar.</p>
             </div>
-            <span class="admin-session"><span aria-hidden="true">●</span> Sesión administradora</span>
-        </div>
+            <div class="admin-heading-actions">
+                <a href="{% url 'crear_producto' %}" class="button button--primary">
+                    <span aria-hidden="true">+</span> Nuevo producto
+                </a>
+            </div>
+        </header>
 
-        <!-- Métricas ejecutivas clave del inventario -->
-        <div class="admin-kpi-grid">
-            <article class="admin-kpi-card">
-                <span class="admin-kpi-card__label">Total Productos</span>
-                <span class="admin-kpi-card__valor">{{ kpis.total_productos|default:productos|length }}</span>
-                <span class="admin-kpi-card__nota">{{ kpis.total_visibles|default:0 }} activos en tienda</span>
-            </article>
-
-            <article class="admin-kpi-card {% if kpis.total_criticos > 0 %}admin-kpi-card--warning{% endif %}">
-                <span class="admin-kpi-card__label">Stock Crítico (≤ 5)</span>
-                <span class="admin-kpi-card__valor">{{ kpis.total_criticos|default:0 }}</span>
-                <a href="{% url 'reporte_critico' %}" class="admin-kpi-card__link">Ver reporte de alerta ↗</a>
-            </article>
-
-            <article class="admin-kpi-card {% if kpis.total_agotados > 0 %}admin-kpi-card--danger{% endif %}">
-                <span class="admin-kpi-card__label">Agotados (0 unid.)</span>
-                <span class="admin-kpi-card__valor">{{ kpis.total_agotados|default:0 }}</span>
-                <span class="admin-kpi-card__nota">Quiebre de inventario</span>
-            </article>
-
-            <article class="admin-kpi-card {% if consultas_pendientes %}admin-kpi-card--warning{% endif %}">
+        <!-- Indicadores: cada tarjeta lleva a su detalle -->
+        <nav class="admin-kpi-grid" aria-label="Secciones de administración">
+            <a href="#productos-admin" class="admin-kpi-card">
+                <span class="admin-kpi-card__label">Productos</span>
+                <span class="admin-kpi-card__valor">{{ kpis.total_productos }}</span>
+                <span class="admin-kpi-card__nota">{{ kpis.total_visibles }} visibles en la tienda</span>
+            </a>
+            <a href="{% url 'reporte_critico' %}" class="admin-kpi-card {% if kpis.total_agotados %}admin-kpi-card--danger{% elif kpis.total_criticos %}admin-kpi-card--warning{% endif %}">
+                <span class="admin-kpi-card__label">Stock crítico (≤ 5)</span>
+                <span class="admin-kpi-card__valor">{{ kpis.total_criticos }}</span>
+                <span class="admin-kpi-card__nota">{{ kpis.total_agotados }} agotado{{ kpis.total_agotados|pluralize }}</span>
+            </a>
+            <a href="{% url 'ventas' %}" class="admin-kpi-card admin-kpi-card--success">
+                <span class="admin-kpi-card__label">Ventas confirmadas</span>
+                <span class="admin-kpi-card__valor">${{ kpis.total_vendido|default:0|floatformat:0 }}</span>
+                <span class="admin-kpi-card__nota">{{ kpis.pedidos_confirmados }} pedido{{ kpis.pedidos_confirmados|pluralize }}</span>
+            </a>
+            <a href="{% url 'admin_consultas' %}" class="admin-kpi-card {% if consultas_pendientes %}admin-kpi-card--warning{% endif %}">
                 <span class="admin-kpi-card__label">Consultas pendientes</span>
                 <span class="admin-kpi-card__valor">{{ consultas_pendientes }}</span>
-                <a href="{% url 'admin_consultas' %}" class="admin-kpi-card__link">Responder consultas ↗</a>
-            </article>
-
-            <article class="admin-kpi-card admin-kpi-card--accent">
-                <span class="admin-kpi-card__label">Módulos de Gestión</span>
-                <span class="admin-kpi-card__valor">2</span>
-                <a href="{% url 'reporte_resumen' %}" class="admin-kpi-card__link">Reporte por categoría ↗</a>
-            </article>
-        </div>
-
-        <nav class="admin-menu" aria-label="Secciones de administración">
-            <a href="#productos-admin" class="admin-menu-link admin-menu-primary">
-                <span class="admin-menu-icono" aria-hidden="true">▦</span>
-                <span><strong>Inventario de Productos</strong><small>{{ productos|length }} registrados</small></span>
-                <span class="admin-menu-flecha" aria-hidden="true">↘</span>
-            </a>
-            <a href="#nuevo-producto-admin" class="admin-menu-link">
-                <span class="admin-menu-icono" aria-hidden="true">＋</span>
-                <span><strong>Añadir Producto</strong><small>Crear un registro rápido</small></span>
-                <span class="admin-menu-flecha" aria-hidden="true">↘</span>
-            </a>
-            <a href="{% url 'crear_producto' %}" class="admin-menu-link">
-                <span class="admin-menu-icono" aria-hidden="true">📝</span>
-                <span><strong>Formulario Completo</strong><small>Validación ModelForm</small></span>
-                <span class="admin-menu-flecha" aria-hidden="true">↗</span>
-            </a>
-            <a href="{% url 'reporte_critico' %}" class="admin-menu-link">
-                <span class="admin-menu-icono" aria-hidden="true">⚠️</span>
-                <span><strong>Stock Crítico</strong><small>Control de quiebres</small></span>
-                <span class="admin-menu-flecha" aria-hidden="true">↗</span>
-            </a>
-            <a href="{% url 'reporte_resumen' %}" class="admin-menu-link">
-                <span class="admin-menu-icono" aria-hidden="true">📊</span>
-                <span><strong>Reportes y Estadísticas</strong><small>Agrupación y promedios</small></span>
-                <span class="admin-menu-flecha" aria-hidden="true">↗</span>
-            </a>
-            <a href="{% url 'admin_consultas' %}" class="admin-menu-link">
-                <span class="admin-menu-icono" aria-hidden="true">✉</span>
-                <span><strong>Consultas Técnicas</strong><small>{% if consultas_pendientes %}{{ consultas_pendientes }} por responder{% else %}Sin pendientes{% endif %}</small></span>
-                <span class="admin-menu-flecha" aria-hidden="true">↗</span>
-            </a>
-            <a href="#contenido-admin" class="admin-menu-link">
-                <span class="admin-menu-icono" aria-hidden="true">✎</span>
-                <span><strong>Contenido del Sitio</strong><small>Textos de portada</small></span>
-                <span class="admin-menu-flecha" aria-hidden="true">↘</span>
+                <span class="admin-kpi-card__nota">{% if consultas_pendientes %}Por responder{% else %}Bandeja al día{% endif %}</span>
             </a>
         </nav>
 
-        <section id="contenido-admin" class="admin-section admin-content-section" aria-labelledby="titulo-contenido">
-            <div class="admin-section-heading">
-                <div>
-                    <p class="admin-section-kicker">Marca y comunicación</p>
-                    <h2 id="titulo-contenido">Textos de la Landingpage</h2>
-                    <p class="admin-section-description">Edita títulos y mensajes que aparecen en la portada y el catálogo.</p>
-                </div>
-                <span class="admin-badge"><span aria-hidden="true">●</span> Contenido del sitio</span>
-            </div>
-
-            <form method="post" class="admin-form">
-                {% csrf_token %}
-                <input type="hidden" name="accion" value="guardar_contenido">
-                <div class="admin-fields admin-fields-wide">
-                    <label>Marca visible
-                        <input name="marca" type="text" value="{{ contenido.marca }}" required>
-                    </label>
-                    <label>Etiqueta del Home
-                        <input name="home_etiqueta" type="text" value="{{ contenido.home_etiqueta }}" required>
-                    </label>
-                    <label class="campo-ancho">Título principal del Home
-                        <input name="home_titulo" type="text" value="{{ contenido.home_titulo }}" required>
-                    </label>
-                    <label class="campo-ancho">Descripción principal del Home
-                        <textarea name="home_descripcion" rows="3" required>{{ contenido.home_descripcion }}</textarea>
-                    </label>
-                    <label>Texto del botón principal
-                        <input name="home_cta" type="text" value="{{ contenido.home_cta }}" required>
-                    </label>
-                    <label>Etiqueta del catálogo
-                        <input name="catalogo_etiqueta" type="text" value="{{ contenido.catalogo_etiqueta }}" required>
-                    </label>
-                    <label>Título del catálogo
-                        <input name="catalogo_titulo" type="text" value="{{ contenido.catalogo_titulo }}" required>
-                    </label>
-                    <label>Descripción del catálogo
-                        <textarea name="catalogo_descripcion" rows="3" required>{{ contenido.catalogo_descripcion }}</textarea>
-                    </label>
-                    <label class="campo-ancho">Descripción del pie de página
-                        <textarea name="footer_descripcion" rows="3" required>{{ contenido.footer_descripcion }}</textarea>
-                    </label>
-                    <label>Etiqueta de beneficios
-                        <input name="home_beneficios_etiqueta" type="text" value="{{ contenido.home_beneficios_etiqueta }}" required>
-                    </label>
-                    <label>Título de beneficios
-                        <input name="home_beneficios_titulo" type="text" value="{{ contenido.home_beneficios_titulo }}" required>
-                    </label>
-                    {% for numero in "123" %}
-                        <label>Título del beneficio {{ numero }}
-                            <input name="beneficio_{{ numero }}_titulo" type="text" value="{% if numero == '1' %}{{ contenido.beneficio_1_titulo }}{% elif numero == '2' %}{{ contenido.beneficio_2_titulo }}{% else %}{{ contenido.beneficio_3_titulo }}{% endif %}" required>
-                        </label>
-                        <label>Descripción del beneficio {{ numero }}
-                            <textarea name="beneficio_{{ numero }}_descripcion" rows="2" required>{% if numero == '1' %}{{ contenido.beneficio_1_descripcion }}{% elif numero == '2' %}{{ contenido.beneficio_2_descripcion }}{% else %}{{ contenido.beneficio_3_descripcion }}{% endif %}</textarea>
-                        </label>
-                    {% endfor %}
-                    <label>Etiqueta del CTA del Home
-                        <input name="home_cta_etiqueta" type="text" value="{{ contenido.home_cta_etiqueta }}" required>
-                    </label>
-                    <label>Título del CTA del Home
-                        <input name="home_cta_titulo" type="text" value="{{ contenido.home_cta_titulo }}" required>
-                    </label>
-                    <label>Hero del catálogo
-                        <input name="lista_hero_titulo" type="text" value="{{ contenido.lista_hero_titulo }}" required>
-                    </label>
-                    <label>Descripción del hero del catálogo
-                        <textarea name="lista_hero_descripcion" rows="2" required>{{ contenido.lista_hero_descripcion }}</textarea>
-                    </label>
-                    <label>Título de testimonios
-                        <input name="lista_testimonios_titulo" type="text" value="{{ contenido.lista_testimonios_titulo }}" required>
-                    </label>
-                    <label>Texto del testimonio 1
-                        <textarea name="testimonio_1_texto" rows="2" required>{{ contenido.testimonio_1_texto }}</textarea>
-                    </label>
-                    <label>Autor del testimonio 1
-                        <input name="testimonio_1_autor" type="text" value="{{ contenido.testimonio_1_autor }}" required>
-                    </label>
-                    <label>Rol del testimonio 1
-                        <input name="testimonio_1_rol" type="text" value="{{ contenido.testimonio_1_rol }}" required>
-                    </label>
-                    <label>Texto del testimonio 2
-                        <textarea name="testimonio_2_texto" rows="2" required>{{ contenido.testimonio_2_texto }}</textarea>
-                    </label>
-                    <label>Autor del testimonio 2
-                        <input name="testimonio_2_autor" type="text" value="{{ contenido.testimonio_2_autor }}" required>
-                    </label>
-                    <label>Rol del testimonio 2
-                        <input name="testimonio_2_rol" type="text" value="{{ contenido.testimonio_2_rol }}" required>
-                    </label>
-                    <label>Título del CTA del catálogo
-                        <input name="lista_cta_titulo" type="text" value="{{ contenido.lista_cta_titulo }}" required>
-                    </label>
-                    <label>Descripción del CTA del catálogo
-                        <textarea name="lista_cta_descripcion" rows="2" required>{{ contenido.lista_cta_descripcion }}</textarea>
-                    </label>
-                </div>
-                <button class="boton-detalle" type="submit">Guardar textos visibles</button>
-            </form>
-        </section>
-
+        <!-- Inventario en tabla compacta -->
         <section id="productos-admin" class="admin-section" aria-labelledby="titulo-productos">
             <div class="admin-section-heading">
                 <div>
                     <p class="admin-section-kicker">Inventario</p>
-                    <h2 id="titulo-productos">Productos y visibilidad</h2>
-                    <p class="admin-section-description">Mantén al día los precios, el stock y la publicación de cada producto.</p>
+                    <h2 id="titulo-productos">Productos</h2>
                 </div>
-                <span class="admin-badge admin-count">{{ productos|length }} productos</span>
+                <div class="admin-toolbar" role="search">
+                    <label class="visually-hidden" for="admin-buscar">Buscar producto</label>
+                    <input id="admin-buscar" type="search" placeholder="Buscar por nombre…" autocomplete="off">
+                    <label class="visually-hidden" for="admin-categoria">Filtrar por categoría</label>
+                    <select id="admin-categoria">
+                        <option value="">Todas las categorías</option>
+                        {% for categoria in categorias %}
+                            <option value="{{ categoria.nombre|lower }}">{{ categoria.nombre }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
             </div>
 
-            <div id="nuevo-producto-admin" class="nuevo-producto-panel">
-                <div>
-                    <p class="admin-section-kicker">Nuevo registro</p>
-                    <h3>Añadir producto</h3>
-                    <p class="texto-admin-suave">Completa los datos básicos para incorporarlo al catálogo.</p>
-                </div>
-                <form method="post" class="admin-form">
-                    {% csrf_token %}
-                    <input type="hidden" name="accion" value="crear_producto">
-                    <div class="admin-fields">
-                        <label>Nombre
-                            <input name="nombre" type="text" required>
-                        </label>
-                        <label>Categoría
-                            <input name="categoria" type="text" required>
-                        </label>
-                        <label>Precio
-                            <input name="precio" type="number" min="0" step="1" required>
-                        </label>
-                        <label>Stock inicial
-                            <input name="stock" type="number" min="0" step="1" value="0" required>
-                        </label>
-                        <label>Imagen URL
-                            <input name="imagen_url" type="url">
-                        </label>
-                        <label class="campo-ancho">Descripción
-                            <textarea name="descripcion" rows="3"></textarea>
-                        </label>
-                    </div>
-                    <div class="producto-admin-actions nuevo-producto-actions">
-                        <label class="check-visible">
-                            <input name="visible" type="checkbox" checked>
-                            Mostrar producto en la tienda
-                        </label>
-                        <button class="boton-detalle" type="submit">Añadir producto</button>
-                    </div>
-                </form>
-            </div>
-
-            <div class="productos-admin">
-                {% for producto in productos %}
-                    <article class="producto-admin {% if not producto.visible %}producto-oculto{% endif %}">
-                        <div class="producto-admin-header">
-                            <div>
-                                <span class="producto-id">ID {{ producto.id }}</span>
-                                {% if producto.stock == 0 %}
-                                    <span class="badge-stock badge-stock--agotado">Agotado (0 unid.)</span>
-                                {% elif producto.stock <= 5 %}
-                                    <span class="badge-stock badge-stock--critico">Stock bajo ({{ producto.stock }})</span>
-                                {% else %}
-                                    <span class="badge-stock badge-stock--ok">Stock: {{ producto.stock }} unid.</span>
-                                {% endif %}
-                                <h3>{{ producto.nombre }}</h3>
-                            </div>
-                            <div class="producto-admin-header-actions">
-                                <span class="estado-visibilidad">{% if producto.visible %}Visible{% else %}Oculto{% endif %}</span>
-                                <a href="{% url 'editar_producto' producto.id %}" class="button button--secondary button--small" title="Editar vía formulario completo con validación">
-                                    Editar vía formulario
-                                </a>
-                            </div>
-                        </div>
-
-                        <form method="post" class="admin-form">
-                            {% csrf_token %}
-                            <input type="hidden" name="accion" value="guardar_producto">
-                            <input type="hidden" name="producto_id" value="{{ producto.id }}">
-                            <div class="admin-fields">
-                                <label>Nombre
-                                    <input name="nombre" type="text" value="{{ producto.nombre }}" required>
-                                </label>
-                                <label>Categoría
-                                    <input name="categoria" type="text" value="{{ producto.categoria }}" required>
-                                </label>
-                                <label>Stock
-                                    <input name="stock" type="number" min="0" step="1" value="{{ producto.stock }}" required>
-                                </label>
-                                <label>Precio
-                                    <input name="precio" type="number" min="0" step="1" value="{{ producto.precio }}" required>
-                                </label>
-                                <label>Imagen URL
-                                    <input name="imagen_url" type="url" value="{{ producto.imagen_url }}">
-                                </label>
-                                <label class="campo-ancho">Descripción
-                                    <textarea name="descripcion" rows="3" placeholder="Descripción visible del producto">{{ producto.descripcion }}</textarea>
-                                </label>
-                            </div>
-                            <div class="producto-admin-actions">
-                                <label class="check-visible">
-                                    <input name="visible" type="checkbox" {% if producto.visible %}checked{% endif %}>
-                                    Mostrar producto en la tienda
-                                </label>
-                                <div class="acciones-admin-producto">
-                                    <button class="boton-detalle" type="submit">Guardar cambios</button>
-                                    <a href="{% url 'eliminar_producto' producto.id %}" class="boton-eliminar-link" title="Confirmar eliminación">Eliminar</a>
-                                </div>
-                            </div>
-                        </form>
-                    </article>
-                {% endfor %}
+            <div class="admin-tabla-wrap">
+                <table class="admin-tabla">
+                    <thead>
+                        <tr>
+                            <th scope="col">Producto</th>
+                            <th scope="col">Categoría</th>
+                            <th scope="col" class="col-num">Precio</th>
+                            <th scope="col" class="col-num">Stock</th>
+                            <th scope="col">Estado</th>
+                            <th scope="col" class="col-acciones"><span class="visually-hidden">Acciones</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for producto in productos %}
+                            <tr class="{% if not producto.visible %}fila-oculta{% endif %}"
+                                data-nombre="{{ producto.nombre|lower }}"
+                                data-categoria="{{ producto.categoria.nombre|lower }}">
+                                <td>
+                                    <strong>{{ producto.nombre }}</strong>
+                                    <span class="admin-tabla__id">#{{ producto.id }}</span>
+                                </td>
+                                <td>{{ producto.categoria.nombre }}</td>
+                                <td class="col-num">${{ producto.precio|floatformat:0 }}</td>
+                                <td class="col-num">
+                                    {% if producto.stock == 0 %}
+                                        <span class="badge-stock badge-stock--agotado">Agotado</span>
+                                    {% elif producto.stock <= 5 %}
+                                        <span class="badge-stock badge-stock--critico">{{ producto.stock }}</span>
+                                    {% else %}
+                                        <span class="badge-stock badge-stock--ok">{{ producto.stock }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="estado-visibilidad {% if not producto.visible %}estado-visibilidad--oculto{% endif %}">
+                                        {% if producto.visible %}Visible{% else %}Oculto{% endif %}
+                                    </span>
+                                </td>
+                                <td class="col-acciones">
+                                    <a href="{% url 'editar_producto' producto.id %}" class="accion-tabla">Editar</a>
+                                    <a href="{% url 'eliminar_producto' producto.id %}" class="accion-tabla accion-tabla--peligro">Eliminar</a>
+                                </td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="6" class="admin-tabla__vacio">Aún no hay productos registrados.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                <p class="admin-tabla__vacio" id="admin-sin-resultados" hidden>Ningún producto coincide con la búsqueda.</p>
             </div>
         </section>
+
+        <!-- Textos del sitio: plegado por defecto para no saturar el panel -->
+        <details id="contenido-admin" class="admin-section admin-plegable">
+            <summary>
+                <span>
+                    <span class="admin-section-kicker">Marca y comunicación</span>
+                    <span class="admin-plegable__titulo">Textos del sitio</span>
+                </span>
+                <span class="admin-plegable__icono" aria-hidden="true">▾</span>
+            </summary>
+
+            <form method="post" class="admin-form">
+                {% csrf_token %}
+                <input type="hidden" name="accion" value="guardar_contenido">
+
+                <fieldset class="admin-grupo">
+                    <legend>Portada</legend>
+                    <div class="admin-fields">
+                        <label>Marca visible
+                            <input name="marca" type="text" value="{{ contenido.marca }}" required>
+                        </label>
+                        <label>Etiqueta superior
+                            <input name="home_etiqueta" type="text" value="{{ contenido.home_etiqueta }}" required>
+                        </label>
+                        <label class="campo-ancho">Título principal
+                            <input name="home_titulo" type="text" value="{{ contenido.home_titulo }}" required>
+                        </label>
+                        <label class="campo-ancho">Descripción principal
+                            <textarea name="home_descripcion" rows="2" required>{{ contenido.home_descripcion }}</textarea>
+                        </label>
+                        <label>Texto del botón principal
+                            <input name="home_cta" type="text" value="{{ contenido.home_cta }}" required>
+                        </label>
+                        <label>Etiqueta de llamada final
+                            <input name="home_cta_etiqueta" type="text" value="{{ contenido.home_cta_etiqueta }}" required>
+                        </label>
+                        <label class="campo-ancho">Título de llamada final
+                            <input name="home_cta_titulo" type="text" value="{{ contenido.home_cta_titulo }}" required>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="admin-grupo">
+                    <legend>Beneficios</legend>
+                    <div class="admin-fields">
+                        <label>Etiqueta
+                            <input name="home_beneficios_etiqueta" type="text" value="{{ contenido.home_beneficios_etiqueta }}" required>
+                        </label>
+                        <label>Título
+                            <input name="home_beneficios_titulo" type="text" value="{{ contenido.home_beneficios_titulo }}" required>
+                        </label>
+                        <label>Beneficio 1
+                            <input name="beneficio_1_titulo" type="text" value="{{ contenido.beneficio_1_titulo }}" required>
+                        </label>
+                        <label>Descripción 1
+                            <input name="beneficio_1_descripcion" type="text" value="{{ contenido.beneficio_1_descripcion }}" required>
+                        </label>
+                        <label>Beneficio 2
+                            <input name="beneficio_2_titulo" type="text" value="{{ contenido.beneficio_2_titulo }}" required>
+                        </label>
+                        <label>Descripción 2
+                            <input name="beneficio_2_descripcion" type="text" value="{{ contenido.beneficio_2_descripcion }}" required>
+                        </label>
+                        <label>Beneficio 3
+                            <input name="beneficio_3_titulo" type="text" value="{{ contenido.beneficio_3_titulo }}" required>
+                        </label>
+                        <label>Descripción 3
+                            <input name="beneficio_3_descripcion" type="text" value="{{ contenido.beneficio_3_descripcion }}" required>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="admin-grupo">
+                    <legend>Catálogo</legend>
+                    <div class="admin-fields">
+                        <label>Etiqueta
+                            <input name="catalogo_etiqueta" type="text" value="{{ contenido.catalogo_etiqueta }}" required>
+                        </label>
+                        <label>Título
+                            <input name="catalogo_titulo" type="text" value="{{ contenido.catalogo_titulo }}" required>
+                        </label>
+                        <label class="campo-ancho">Descripción
+                            <textarea name="catalogo_descripcion" rows="2" required>{{ contenido.catalogo_descripcion }}</textarea>
+                        </label>
+                        <label class="campo-ancho">Título del banner
+                            <input name="lista_hero_titulo" type="text" value="{{ contenido.lista_hero_titulo }}" required>
+                        </label>
+                        <label class="campo-ancho">Descripción del banner
+                            <textarea name="lista_hero_descripcion" rows="2" required>{{ contenido.lista_hero_descripcion }}</textarea>
+                        </label>
+                        <label>Título de llamada final
+                            <input name="lista_cta_titulo" type="text" value="{{ contenido.lista_cta_titulo }}" required>
+                        </label>
+                        <label>Descripción de llamada final
+                            <input name="lista_cta_descripcion" type="text" value="{{ contenido.lista_cta_descripcion }}" required>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="admin-grupo">
+                    <legend>Testimonios</legend>
+                    <div class="admin-fields">
+                        <label class="campo-ancho">Título de la sección
+                            <input name="lista_testimonios_titulo" type="text" value="{{ contenido.lista_testimonios_titulo }}" required>
+                        </label>
+                        <label class="campo-ancho">Testimonio 1
+                            <textarea name="testimonio_1_texto" rows="2" required>{{ contenido.testimonio_1_texto }}</textarea>
+                        </label>
+                        <label>Autor 1
+                            <input name="testimonio_1_autor" type="text" value="{{ contenido.testimonio_1_autor }}" required>
+                        </label>
+                        <label>Rol 1
+                            <input name="testimonio_1_rol" type="text" value="{{ contenido.testimonio_1_rol }}" required>
+                        </label>
+                        <label class="campo-ancho">Testimonio 2
+                            <textarea name="testimonio_2_texto" rows="2" required>{{ contenido.testimonio_2_texto }}</textarea>
+                        </label>
+                        <label>Autor 2
+                            <input name="testimonio_2_autor" type="text" value="{{ contenido.testimonio_2_autor }}" required>
+                        </label>
+                        <label>Rol 2
+                            <input name="testimonio_2_rol" type="text" value="{{ contenido.testimonio_2_rol }}" required>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="admin-grupo">
+                    <legend>Pie de página</legend>
+                    <div class="admin-fields">
+                        <label class="campo-ancho">Descripción
+                            <textarea name="footer_descripcion" rows="2" required>{{ contenido.footer_descripcion }}</textarea>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <div class="admin-form__acciones">
+                    <button class="button button--primary" type="submit">Guardar textos</button>
+                </div>
+            </form>
+        </details>
     </section>
 
+    <script>
+    (function () {
+        var buscar = document.getElementById('admin-buscar');
+        var categoria = document.getElementById('admin-categoria');
+        var filas = document.querySelectorAll('.admin-tabla tbody tr[data-nombre]');
+        var vacio = document.getElementById('admin-sin-resultados');
+        function filtrar() {
+            var texto = buscar.value.trim().toLowerCase();
+            var cat = categoria.value;
+            var visibles = 0;
+            filas.forEach(function (fila) {
+                var ok = fila.dataset.nombre.indexOf(texto) !== -1 && (!cat || fila.dataset.categoria === cat);
+                fila.hidden = !ok;
+                if (ok) visibles++;
+            });
+            vacio.hidden = visibles !== 0;
+        }
+        if (buscar && categoria) {
+            buscar.addEventListener('input', filtrar);
+            categoria.addEventListener('change', filtrar);
+        }
+        if (location.hash === '#contenido-admin') {
+            var d = document.getElementById('contenido-admin');
+            if (d) d.open = true;
+        }
+    })();
+    </script>
 {% endblock %}

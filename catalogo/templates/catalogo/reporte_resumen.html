@@ -1,90 +1,78 @@
 {% extends 'catalogo/base.html' %}
-{% load static %}
+{% load static formato %}
 
-{% block title %}Reporte de Resumen por Categoría | {{ contenido.marca }}{% endblock %}
+{% block title %}Inventario y resultados por categoría | {{ contenido.marca }}{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'catalogo/css/reportes.css' %}?v=1.0">
+<link rel="stylesheet" href="{% static 'catalogo/css/reportes.css' %}?v=1.4">
 {% endblock %}
 
 {% block content %}
 <section class="reporte-seccion">
     <div class="reporte-contenedor">
-        <!-- Navegación secundaria / Migas de pan -->
-        <nav class="reporte-migas" aria-label="Migas de pan">
-            <a href="{% url 'inicio' %}">Inicio</a>
-            <span aria-hidden="true">/</span>
-            <a href="{% url 'lista' %}">Catálogo</a>
-            <span aria-hidden="true">/</span>
-            <span aria-current="page">Reporte por Categoría (Agrupación)</span>
-        </nav>
-
-        <!-- Cabecera principal del reporte y selector de vista -->
         <header class="reporte-cabecera">
             <div class="reporte-titulos">
                 <h1>{{ titulo_reporte }}</h1>
                 <p>{{ subtitulo_reporte }}</p>
+                <p class="solo-impresion">{{ contenido.marca }} · generado el {% now "d/m/Y H:i" %}</p>
             </div>
             <div class="reporte-cabecera-acciones">
-                <nav class="reporte-selector-tabs" aria-label="Vistas de reporte">
-                    <a href="{% url 'reporte_resumen' %}" class="reporte-tab-btn activo" aria-current="page">
-                        <span aria-hidden="true">📊</span> Resumen por Categoría
-                    </a>
-                    <a href="{% url 'reporte_critico' %}" class="reporte-tab-btn">
-                        <span aria-hidden="true">⚠️</span> Stock Crítico
-                    </a>
-                    <a href="{% url 'ventas' %}" class="reporte-tab-btn">
-                        <span aria-hidden="true">💰</span> Ventas
-                    </a>
-                </nav>
-                <button type="button" onclick="window.print()" class="button button--secondary button--small" title="Imprimir informe oficial">
-                    <span aria-hidden="true">🖨️</span> Imprimir reporte
-                </button>
+                {% include 'catalogo/_tabs_reportes.html' %}
+                {% include 'catalogo/_exportar.html' with nombre_archivo='inventario_por_categoria' %}
             </div>
         </header>
 
-        <!-- Tarjetas de métricas consolidadas (Cálculos de aggregate) -->
-        <div class="metricas-grid">
+        <!-- Indicadores -->
+        <div class="metricas-grid" data-seccion="Indicadores">
             <article class="metrica-card">
-                <span class="metrica-card__label">Familias técnicas</span>
-                <span class="metrica-card__valor">{{ categorias_reporte|length }}</span>
-                <span class="metrica-card__nota">Categorías activas registradas</span>
+                <span class="metrica-card__label">Valor del inventario</span>
+                <span class="metrica-card__valor">{{ metricas_globales.valor_costo|clp }}</span>
+                <span class="metrica-card__nota">A costo neto · {{ metricas_globales.gran_total_productos }} productos, {{ metricas_globales.gran_total_stock|miles }} u{% if metricas_globales.total_agotados %} · {{ metricas_globales.total_agotados }} agotado{{ metricas_globales.total_agotados|pluralize }}{% endif %}</span>
             </article>
-
-            <article class="metrica-card">
-                <span class="metrica-card__label">Total de artículos</span>
-                <span class="metrica-card__valor">{{ metricas_globales.gran_total_productos|default:0 }}</span>
-                <span class="metrica-card__nota">Ítems inventariados en sistema</span>
-            </article>
-
             <article class="metrica-card metrica-card--success">
-                <span class="metrica-card__label">Stock total en bodega</span>
-                <span class="metrica-card__valor">{{ metricas_globales.gran_total_stock|default:0 }}</span>
-                <span class="metrica-card__nota">Unidades físicas acumuladas</span>
+                <span class="metrica-card__label">Ventas netas</span>
+                <span class="metrica-card__valor">{{ resultados.ventas_netas|clp }}</span>
+                <span class="metrica-card__nota">{{ resultados.ventas_brutas|clp }} con IVA · {{ resultados.unidades_vendidas|miles }} u vendidas</span>
             </article>
-
-            <article class="metrica-card">
-                <span class="metrica-card__label">Precio promedio global</span>
-                <span class="metrica-card__valor">${{ metricas_globales.promedio_precio_global|default:0|floatformat:0 }}</span>
-                <span class="metrica-card__nota">Rango: ${{ metricas_globales.precio_mas_bajo|default:0|floatformat:0 }} a ${{ metricas_globales.precio_mas_alto|default:0|floatformat:0 }}</span>
+            <article class="metrica-card {% if resultados.utilidad_bruta < 0 %}metrica-card--danger{% else %}metrica-card--success{% endif %}">
+                <span class="metrica-card__label">Margen bruto</span>
+                <span class="metrica-card__valor">{{ resultados.margen_bruto_pct|floatformat:1 }}%</span>
+                <span class="metrica-card__nota">{{ resultados.utilidad_bruta|clp }} sobre ventas netas</span>
+            </article>
+            <article class="metrica-card {% if resultados.utilidad_neta < 0 %}metrica-card--danger{% else %}metrica-card--success{% endif %}">
+                <span class="metrica-card__label">Utilidad neta estimada</span>
+                <span class="metrica-card__valor">{{ resultados.utilidad_neta|clp }}</span>
+                <span class="metrica-card__nota">Tras impuesto de primera categoría ({{ resultados.tasa_renta_pct }}%)</span>
             </article>
         </div>
 
-        <!-- Tabla con iteración de resultados resueltos desde el ORM (annotate) -->
-        <!-- Doble filtro y ordenamiento -->
+        <!-- Filtros y supuestos -->
         <div class="filtro-umbral-card">
             <form method="get" class="filtro-umbral-form">
-                <label for="filtro-q">Categoría contiene:</label>
+                <label for="filtro-q">Categoría:</label>
                 <input type="search" id="filtro-q" name="q" value="{{ q }}" placeholder="Ej. herramientas">
                 <label for="filtro-stock">
                     <input type="checkbox" id="filtro-stock" name="con_stock" value="1" {% if solo_con_stock %}checked{% endif %}>
                     Solo con stock
                 </label>
+                <label for="filtro-desde">Ventas desde:</label>
+                <input type="date" id="filtro-desde" name="desde" value="{{ desde }}">
+                <label for="filtro-hasta">hasta:</label>
+                <input type="date" id="filtro-hasta" name="hasta" value="{{ hasta }}">
+                <label for="filtro-regimen">Régimen tributario:</label>
+                <select id="filtro-regimen" name="regimen">
+                    {% for clave, datos in regimenes.items %}
+                        <option value="{{ clave }}" {% if clave == regimen %}selected{% endif %}>{{ datos.nombre }}</option>
+                    {% endfor %}
+                </select>
+                <label for="filtro-gastos">Gastos operacionales ($):</label>
+                <input type="number" id="filtro-gastos" name="gastos" min="0" step="1000" value="{{ gastos }}" title="Arriendo, remuneraciones, servicios… del período">
                 <label for="filtro-orden">Ordenar por:</label>
                 <select id="filtro-orden" name="orden">
                     <option value="nombre" {% if orden == 'nombre' %}selected{% endif %}>Nombre</option>
+                    <option value="valor" {% if orden == 'valor' %}selected{% endif %}>Valor inventario</option>
                     <option value="productos" {% if orden == 'productos' %}selected{% endif %}>N° de productos</option>
-                    <option value="stock" {% if orden == 'stock' %}selected{% endif %}>Stock total</option>
+                    <option value="stock" {% if orden == 'stock' %}selected{% endif %}>Stock</option>
                     <option value="precio" {% if orden == 'precio' %}selected{% endif %}>Precio promedio</option>
                 </select>
                 <select name="dir" aria-label="Dirección del orden">
@@ -96,77 +84,157 @@
             </form>
         </div>
 
-        <div class="reporte-tabla-card">
-            <div class="reporte-tabla-card__header">
-                <h2>Agrupación por Familia Técnica</h2>
-                <a href="{% url 'crear_producto' %}" class="button button--primary button--small">
-                    <span aria-hidden="true">+</span> Nuevo producto
-                </a>
-            </div>
+        <!-- Gráficos descargables -->
+        <div class="graficos-grid">
+            {% if graficos.resultados_categoria %}
+            <figure class="grafico-card grafico-card--ancho grafico-svg" id="grafico-resultados" data-seccion="Gráfico: ingresos vs costo de venta">
+                <header class="grafico-card__header">
+                    <h2>Ingresos vs costo de venta por categoría</h2>
+                    <span class="grafico-descargas">
+                        <button type="button" class="boton-descarga" data-descargar="png" data-nombre="ingresos_vs_costos">PNG</button>
+                        <button type="button" class="boton-descarga" data-descargar="svg" data-nombre="ingresos_vs_costos">SVG</button>
+                    </span>
+                </header>
+                {{ graficos.resultados_categoria|safe }}
+                <figcaption>Montos netos (sin IVA). El margen bruto es la diferencia entre ingresos netos y costo de venta.</figcaption>
+            </figure>
+            {% endif %}
 
+            <figure class="grafico-card grafico-card--ancho grafico-svg" id="grafico-cascada" data-seccion="Gráfico: de las ventas a la utilidad">
+                <header class="grafico-card__header">
+                    <h2>De las ventas a la utilidad</h2>
+                    <span class="grafico-descargas">
+                        <button type="button" class="boton-descarga" data-descargar="png" data-nombre="estado_resultados">PNG</button>
+                        <button type="button" class="boton-descarga" data-descargar="svg" data-nombre="estado_resultados">SVG</button>
+                    </span>
+                </header>
+                {{ graficos.cascada|safe }}
+                <figcaption>{{ regimen_nombre }} · impuesto de primera categoría de {{ resultados.tasa_renta_pct }}% sobre el resultado operacional positivo.</figcaption>
+            </figure>
+
+            {% if graficos.inventario %}
+            <figure class="grafico-card grafico-card--ancho grafico-svg" id="grafico-inventario" data-seccion="Gráfico: inversión en inventario">
+                <header class="grafico-card__header">
+                    <h2>¿Dónde está invertido el inventario?</h2>
+                    <span class="grafico-descargas">
+                        <button type="button" class="boton-descarga" data-descargar="png" data-nombre="inventario_por_categoria">PNG</button>
+                        <button type="button" class="boton-descarga" data-descargar="svg" data-nombre="inventario_por_categoria">SVG</button>
+                    </span>
+                </header>
+                {{ graficos.inventario|safe }}
+                <figcaption>Valor = costo neto unitario × unidades en stock.</figcaption>
+            </figure>
+            {% endif %}
+        </div>
+
+        <!-- Estado de resultados e IVA -->
+        <div class="finanzas-grid">
+            <article class="reporte-tabla-card" data-seccion="Estado de resultados">
+                <div class="reporte-tabla-card__header">
+                    <h2>Estado de resultados estimado</h2>
+                    <span>{{ regimen_nombre }}</span>
+                </div>
+                <table class="reporte-tabla tabla-resultados">
+                    <tbody>
+                        <tr><td>Ventas brutas (con IVA)</td><td class="col-numero">{{ resultados.ventas_brutas|clp }}</td></tr>
+                        <tr class="fila-resta"><td>(−) IVA débito fiscal {{ tasa_iva_pct }}%</td><td class="col-numero">{{ resultados.iva_debito|clp }}</td></tr>
+                        <tr class="fila-total"><td>Ventas netas</td><td class="col-numero">{{ resultados.ventas_netas|clp }}</td></tr>
+                        <tr class="fila-resta"><td>(−) Costo de venta</td><td class="col-numero">{{ resultados.costo_venta|clp }}</td></tr>
+                        <tr class="fila-total"><td>Utilidad bruta <small>({{ resultados.margen_bruto_pct|floatformat:1 }}%)</small></td><td class="col-numero">{{ resultados.utilidad_bruta|clp }}</td></tr>
+                        <tr class="fila-resta"><td>(−) Gastos operacionales</td><td class="col-numero">{{ resultados.gastos_operacionales|clp }}</td></tr>
+                        <tr class="fila-total"><td>Resultado operacional</td><td class="col-numero">{{ resultados.resultado_operacional|clp }}</td></tr>
+                        <tr class="fila-resta"><td>(−) Impuesto de primera categoría {{ resultados.tasa_renta_pct }}%</td><td class="col-numero">{{ resultados.impuesto_renta|clp }}</td></tr>
+                        <tr class="fila-final"><td>Utilidad neta <small>({{ resultados.margen_neto_pct|floatformat:1 }}%)</small></td><td class="col-numero">{{ resultados.utilidad_neta|clp }}</td></tr>
+                    </tbody>
+                </table>
+            </article>
+
+            <article class="reporte-tabla-card" data-seccion="IVA del período (F29)">
+                <div class="reporte-tabla-card__header">
+                    <h2>IVA del período (F29)</h2>
+                    <span>Estimación</span>
+                </div>
+                <table class="reporte-tabla tabla-resultados">
+                    <tbody>
+                        <tr><td>Débito fiscal (IVA cobrado en ventas)</td><td class="col-numero">{{ resultados.iva_debito|clp }}</td></tr>
+                        <tr class="fila-resta"><td>(−) Crédito fiscal (IVA del costo de lo vendido)</td><td class="col-numero">{{ resultados.iva_credito|clp }}</td></tr>
+                        {% if resultados.remanente_credito %}
+                            <tr class="fila-final"><td>Remanente de crédito fiscal</td><td class="col-numero">{{ resultados.remanente_credito|clp }}</td></tr>
+                        {% else %}
+                            <tr class="fila-final"><td>IVA a pagar</td><td class="col-numero">{{ resultados.iva_a_pagar|clp }}</td></tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+                <p class="nota-finanzas">
+                    Precios de venta con IVA incluido ({{ tasa_iva_pct }}%, D.L. 825). El crédito fiscal real depende de las
+                    facturas de compra del mes; aquí se aproxima con el IVA del costo de lo vendido.
+                    Cifras de gestión: no reemplazan la contabilidad ni las declaraciones al SII.
+                </p>
+            </article>
+        </div>
+
+        <!-- Tabla por categoría -->
+        <div class="reporte-tabla-card" data-seccion="Tabla: detalle por categoría">
+            <div class="reporte-tabla-card__header">
+                <h2>Detalle por categoría</h2>
+                <span>{{ categorias_reporte|length }} categoría{{ categorias_reporte|length|pluralize }}</span>
+            </div>
             <div class="reporte-tabla-responsive">
-                <table class="reporte-tabla">
+                <table class="reporte-tabla reporte-tabla--compacta">
                     <thead>
                         <tr>
                             <th>Categoría</th>
-                            <th class="col-numero">N° de Productos</th>
-                            <th class="col-numero">Stock Total</th>
-                            <th class="col-numero">Precio Promedio</th>
-                            <th class="col-numero">Precio Mínimo</th>
-                            <th class="col-numero">Precio Máximo</th>
-                            <th class="col-centro">Acción</th>
+                            <th class="col-numero">Productos</th>
+                            <th class="col-numero">Stock</th>
+                            <th class="col-centro">Alertas</th>
+                            <th class="col-numero">Valor inventario</th>
+                            <th class="col-numero">Precio prom.</th>
+                            <th class="col-numero">Vendidas</th>
+                            <th class="col-numero">Ventas netas</th>
+                            <th class="col-numero">Costo venta</th>
+                            <th class="col-numero">Margen</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for item in categorias_reporte %}
                             <tr>
-                                <td>
-                                    <strong>{{ item.nombre }}</strong>
-                                </td>
-                                <td class="col-numero">
-                                    {{ item.total_productos }} ítem{{ item.total_productos|pluralize:"s" }}
-                                </td>
-                                <td class="col-numero">
-                                    <strong>{{ item.stock_total|default:0 }}</strong> unid.
-                                </td>
-                                <td class="col-numero">
-                                    ${{ item.promedio_precio|default:0|floatformat:0 }}
-                                </td>
-                                <td class="col-numero">
-                                    ${{ item.precio_minimo|default:0|floatformat:0 }}
-                                </td>
-                                <td class="col-numero">
-                                    ${{ item.precio_maximo|default:0|floatformat:0 }}
-                                </td>
+                                <td><a href="{% url 'lista' %}?categoria={{ item.nombre|urlencode }}#catalogo"><strong>{{ item.nombre }}</strong></a></td>
+                                <td class="col-numero">{{ item.total_productos }}</td>
+                                <td class="col-numero">{{ item.stock_total|miles }}</td>
                                 <td class="col-centro">
-                                    <a href="{% url 'lista' %}?categoria={{ item.nombre|urlencode }}#catalogo"
-                                       class="button button--secondary button--small"
-                                       title="Ver artículos de {{ item.nombre }}">
-                                        Ver artículos
-                                    </a>
+                                    {% if item.agotados %}<span class="badge-estado badge-estado--agotado">{{ item.agotados }} agotado{{ item.agotados|pluralize }}</span>{% endif %}
+                                    {% if item.criticos %}<span class="badge-estado badge-estado--critico">{{ item.criticos }} crítico{{ item.criticos|pluralize }}</span>{% endif %}
+                                    {% if not item.agotados and not item.criticos %}<span class="texto-suave">—</span>{% endif %}
+                                </td>
+                                <td class="col-numero">
+                                    {{ item.valor_costo|clp }}
+                                    <span class="mini-barra" aria-hidden="true"><span style="width: {{ item.participacion|stringformat:'.1f' }}%"></span></span>
+                                    <small class="texto-suave">{{ item.participacion|floatformat:1 }}%</small>
+                                </td>
+                                <td class="col-numero">{{ item.promedio_precio|clp }}</td>
+                                <td class="col-numero">{{ item.unidades_vendidas|miles }}</td>
+                                <td class="col-numero">{{ item.ventas_netas|clp }}</td>
+                                <td class="col-numero">{{ item.costo_venta|clp }}</td>
+                                <td class="col-numero {% if item.margen_bruto < 0 %}texto-peligro{% endif %}">
+                                    {% if item.ventas_netas %}{{ item.margen_bruto|clp }} <small>({{ item.margen_pct|floatformat:1 }}%)</small>{% else %}<span class="texto-suave">—</span>{% endif %}
                                 </td>
                             </tr>
                         {% empty %}
-                            <tr>
-                                <td colspan="7" class="reporte-vacio">
-                                    <p>No se encontraron registros de categorías en la base de datos.</p>
-                                </td>
-                            </tr>
+                            <tr><td colspan="10" class="col-centro">No hay categorías que coincidan con los filtros.</td></tr>
                         {% endfor %}
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td>Total General / Promedio Global</td>
-                            <td class="col-numero">{{ metricas_globales.gran_total_productos|default:0 }}</td>
-                            <td class="col-numero">{{ metricas_globales.gran_total_stock|default:0 }}</td>
-                            <td class="col-numero">${{ metricas_globales.promedio_precio_global|default:0|floatformat:0 }}</td>
-                            <td class="col-numero">${{ metricas_globales.precio_mas_bajo|default:0|floatformat:0 }}</td>
-                            <td class="col-numero">${{ metricas_globales.precio_mas_alto|default:0|floatformat:0 }}</td>
-                            <td class="col-centro">
-                                <a href="{% url 'lista' %}" class="button button--secondary button--small">
-                                    Ver catálogo
-                                </a>
-                            </td>
+                            <td>Total</td>
+                            <td class="col-numero">{{ metricas_globales.gran_total_productos }}</td>
+                            <td class="col-numero">{{ metricas_globales.gran_total_stock|miles }}</td>
+                            <td></td>
+                            <td class="col-numero">{{ metricas_globales.valor_costo|clp }}</td>
+                            <td class="col-numero">{{ metricas_globales.promedio_precio_global|clp }}</td>
+                            <td class="col-numero">{{ resultados.unidades_vendidas|miles }}</td>
+                            <td class="col-numero">{{ resultados.ventas_netas|clp }}</td>
+                            <td class="col-numero">{{ resultados.costo_venta|clp }}</td>
+                            <td class="col-numero">{{ resultados.utilidad_bruta|clp }}</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -174,4 +242,9 @@
         </div>
     </div>
 </section>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'catalogo/js/reportes.js' %}?v=1.0"></script>
 {% endblock %}

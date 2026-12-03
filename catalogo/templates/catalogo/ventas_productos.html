@@ -1,0 +1,212 @@
+{% extends 'catalogo/base.html' %}
+{% load static formato %}
+
+{% block title %}Productos vendidos | {{ contenido.marca }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'catalogo/css/reportes.css' %}?v=1.3">
+{% endblock %}
+
+{% block content %}
+<section class="reporte-seccion">
+    <div class="reporte-contenedor">
+        <header class="reporte-cabecera">
+            <div class="reporte-titulos">
+                <h1>{{ titulo_reporte }}</h1>
+                <p>{{ subtitulo_reporte }}</p>
+                <p class="solo-impresion">{{ contenido.marca }} · generado el {% now "d/m/Y H:i" %}</p>
+            </div>
+            <div class="reporte-cabecera-acciones">
+                {% include 'catalogo/_tabs_reportes.html' %}
+                {% include 'catalogo/_exportar.html' with nombre_archivo='productos_vendidos' %}
+            </div>
+        </header>
+
+        <!-- Indicadores principales -->
+        <div class="metricas-grid" data-seccion="Indicadores">
+            <article class="metrica-card metrica-card--success">
+                <span class="metrica-card__label">Ingresos</span>
+                <span class="metrica-card__valor">{{ totales.ingresos|clp }}</span>
+                <span class="metrica-card__nota">Suma de cantidad × precio unitario</span>
+            </article>
+            <article class="metrica-card">
+                <span class="metrica-card__label">Unidades vendidas</span>
+                <span class="metrica-card__valor">{{ totales.unidades|miles }}</span>
+                <span class="metrica-card__nota">En {{ totales.lineas }} línea{{ totales.lineas|pluralize }} de venta</span>
+            </article>
+            <article class="metrica-card">
+                <span class="metrica-card__label">Productos distintos</span>
+                <span class="metrica-card__valor">{{ totales.productos_distintos }}</span>
+                <span class="metrica-card__nota">Vendidos en {{ totales.pedidos }} pedido{{ totales.pedidos|pluralize }}</span>
+            </article>
+            <article class="metrica-card">
+                <span class="metrica-card__label">Promedio por línea</span>
+                <span class="metrica-card__valor">{{ totales.ticket_linea|clp }}</span>
+                <span class="metrica-card__nota">Ingreso medio por producto vendido</span>
+            </article>
+        </div>
+
+        <!-- Filtros -->
+        <div class="filtro-umbral-card">
+            <form method="get" class="filtro-umbral-form">
+                <label for="f-q">Producto:</label>
+                <input type="search" id="f-q" name="q" value="{{ q }}" placeholder="Ej. martillo">
+                <label for="f-categoria">Categoría:</label>
+                <select id="f-categoria" name="categoria">
+                    <option value="">Todas</option>
+                    {% for cat in categorias %}
+                        <option value="{{ cat.id }}" {% if cat.id == categoria_id %}selected{% endif %}>{{ cat.nombre }}</option>
+                    {% endfor %}
+                </select>
+                <label for="f-estado">Pedidos:</label>
+                <select id="f-estado" name="estado">
+                    {% for valor, etiqueta in estados %}
+                        <option value="{{ valor }}" {% if valor == estado %}selected{% endif %}>{{ etiqueta }}s</option>
+                    {% endfor %}
+                    <option value="todos" {% if estado == 'todos' %}selected{% endif %}>Todos</option>
+                </select>
+                <label for="f-desde">Desde:</label>
+                <input type="date" id="f-desde" name="desde" value="{{ desde }}">
+                <label for="f-hasta">Hasta:</label>
+                <input type="date" id="f-hasta" name="hasta" value="{{ hasta }}">
+                <label for="f-orden">Ordenar por:</label>
+                <select id="f-orden" name="orden">
+                    <option value="fecha" {% if orden == 'fecha' %}selected{% endif %}>Fecha</option>
+                    <option value="producto" {% if orden == 'producto' %}selected{% endif %}>Producto</option>
+                    <option value="categoria" {% if orden == 'categoria' %}selected{% endif %}>Categoría</option>
+                    <option value="cantidad" {% if orden == 'cantidad' %}selected{% endif %}>Cantidad</option>
+                    <option value="subtotal" {% if orden == 'subtotal' %}selected{% endif %}>Subtotal</option>
+                </select>
+                <select name="dir" aria-label="Dirección del orden">
+                    <option value="desc" {% if direccion == 'desc' %}selected{% endif %}>Descendente</option>
+                    <option value="asc" {% if direccion == 'asc' %}selected{% endif %}>Ascendente</option>
+                </select>
+                <button type="submit" class="button button--secondary button--small">Aplicar</button>
+                <a href="{% url 'ventas_productos' %}" class="button button--secondary button--small">Limpiar</a>
+            </form>
+        </div>
+
+        {% if totales.lineas %}
+        <!-- Gráficos -->
+        <div class="graficos-grid">
+            <article class="grafico-card" data-seccion="Gráfico: materiales más comprados">
+                <header class="grafico-card__header">
+                    <h2>Materiales más comprados</h2>
+                    <span>Top {{ top_productos|length }} por unidades</span>
+                </header>
+                <ol class="barras">
+                    {% for item in top_productos %}
+                        <li class="barras__fila">
+                            <div class="barras__texto">
+                                <span class="barras__nombre" title="{{ item.nombre_producto }}">{{ item.nombre_producto }}</span>
+                                <span class="barras__valor">{{ item.unidades }} u · {{ item.ingresos|clp }}</span>
+                            </div>
+                            <div class="barras__pista" aria-hidden="true">
+                                <span class="barras__relleno" style="width: {{ item.porcentaje|stringformat:'.1f' }}%"></span>
+                            </div>
+                            <span class="barras__meta">{{ item.categoria_nombre }} · {{ item.pedidos }} pedido{{ item.pedidos|pluralize }}</span>
+                        </li>
+                    {% endfor %}
+                </ol>
+            </article>
+
+            <article class="grafico-card" data-seccion="Gráfico: ingresos por categoría">
+                <header class="grafico-card__header">
+                    <h2>Ingresos por categoría</h2>
+                    <span>Participación sobre {{ totales.ingresos|clp }}</span>
+                </header>
+                <div class="dona-wrap">
+                    <div class="dona" style="background: conic-gradient({{ dona_gradiente }});" role="img"
+                         aria-label="Gráfico de dona con la participación de cada categoría en los ingresos">
+                        <span class="dona__centro">
+                            <strong>{{ por_categoria|length }}</strong>
+                            categoría{{ por_categoria|length|pluralize }}
+                        </span>
+                    </div>
+                    <ul class="leyenda">
+                        {% for cat in por_categoria %}
+                            <li>
+                                <span class="leyenda__color" style="background: {{ cat.color }}"></span>
+                                <span class="leyenda__nombre">{{ cat.categoria_nombre }}</span>
+                                <span class="leyenda__valor">{{ cat.porcentaje|floatformat:1 }}%</span>
+                                <span class="leyenda__detalle">{{ cat.ingresos|clp }} · {{ cat.unidades }} u</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </article>
+
+            <article class="grafico-card grafico-card--ancho" data-seccion="Gráfico: ingresos por día">
+                <header class="grafico-card__header">
+                    <h2>Ingresos por día</h2>
+                    <span>Últimos {{ por_dia|length }} día{{ por_dia|length|pluralize }} con ventas</span>
+                </header>
+                <div class="columnas" role="img" aria-label="Gráfico de columnas con los ingresos diarios">
+                    {% for dia in por_dia %}
+                        <div class="columnas__item" title="{{ dia.dia|date:'d/m/Y' }}: {{ dia.ingresos|clp }} ({{ dia.unidades }} u)">
+                            <div class="columnas__pista">
+                                <span class="columnas__valor">{{ dia.ingresos|clp }}</span>
+                                <span class="columnas__barra" style="height: {{ dia.porcentaje|stringformat:'.1f' }}%"></span>
+                            </div>
+                            <span class="columnas__etiqueta">{{ dia.dia|date:'d/m' }}</span>
+                        </div>
+                    {% endfor %}
+                </div>
+            </article>
+        </div>
+        {% endif %}
+
+        <!-- Detalle: cada producto vendido -->
+        <div class="reporte-tabla-card" data-seccion="Tabla: detalle de productos vendidos">
+            <div class="reporte-tabla-card__header">
+                <h2>Detalle de productos vendidos</h2>
+                <span>{{ totales.lineas }} línea{{ totales.lineas|pluralize }} · orden por {{ orden }}</span>
+            </div>
+            <div class="reporte-tabla-responsive">
+                <table class="reporte-tabla">
+                    <thead>
+                        <tr>
+                            <th>Fecha</th>
+                            <th class="col-centro">Pedido</th>
+                            <th>Producto</th>
+                            <th>Categoría</th>
+                            <th class="col-numero">Cantidad</th>
+                            <th class="col-numero">Precio unit.</th>
+                            <th class="col-numero">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for linea in lineas %}
+                            <tr>
+                                <td>{{ linea.pedido.creado_en|date:"d/m/Y H:i" }}</td>
+                                <td class="col-centro">#{{ linea.pedido_id }}</td>
+                                <td><strong>{{ linea.nombre_producto }}</strong></td>
+                                <td>{{ linea.categoria_nombre }}</td>
+                                <td class="col-numero">{{ linea.cantidad }}</td>
+                                <td class="col-numero">{{ linea.precio_unitario|clp }}</td>
+                                <td class="col-numero"><strong>{{ linea.importe|clp }}</strong></td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="7" class="col-centro">No hay ventas que coincidan con los filtros.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if totales.lineas %}
+                    <tfoot>
+                        <tr>
+                            <td colspan="4"><strong>Total</strong></td>
+                            <td class="col-numero"><strong>{{ totales.unidades }}</strong></td>
+                            <td></td>
+                            <td class="col-numero"><strong>{{ totales.ingresos|clp }}</strong></td>
+                        </tr>
+                    </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'catalogo/js/reportes.js' %}?v=1.0"></script>
+{% endblock %}
