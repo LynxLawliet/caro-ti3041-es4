@@ -10,6 +10,8 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
+import os
+from datetime import timedelta
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -132,7 +134,7 @@ MAILERS = {
 
 # Django REST Framework
 # https://www.django-rest-framework.org/api-guide/settings/
-# La autenticación JWT y los tiempos de vida de los tokens (SIMPLE_JWT) se completan en la Etapa 3.
+# Autenticación JWT (djangorestframework-simplejwt). Lectura pública; la escritura se protege en catalogo/permissions.py.
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
@@ -145,4 +147,17 @@ REST_FRAMEWORK = {
         'rest_framework.renderers.JSONRenderer',
         'rest_framework.renderers.BrowsableAPIRenderer',
     ],
+}
+
+
+# JWT: https://django-rest-framework-simplejwt.readthedocs.io/en/latest/settings.html
+SIMPLE_JWT = {
+    # Access token de vida corta: si se filtra, deja de servir pronto (por defecto de la librería: 5 min).
+    'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+    'ALGORITHM': 'HS256',
+    # La documentación recomienda una clave de firma independiente de SECRET_KEY.
+    # En producción se define con la variable de entorno JWT_SIGNING_KEY; este valor es solo para desarrollo.
+    'SIGNING_KEY': os.environ.get('JWT_SIGNING_KEY', 'jwt-solo-desarrollo-cambiar-en-produccion-6f1c9a2e7b3d4850'),
+    'AUTH_HEADER_TYPES': ('Bearer',),
 }

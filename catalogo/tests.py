@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.contrib import admin
 from django.contrib.sessions.models import Session
+from django.utils import timezone
 
 from .forms import ConsultaClienteForm, ProductoForm
 from .models import (
@@ -1292,6 +1293,10 @@ class ApiProductosEscrituraTests(TestCase):
     """Etapa 2: POST, PUT, PATCH y DELETE de la API REST (400 si los datos son inválidos)."""
 
     def setUp(self):
+        # Desde la Etapa 3 la escritura exige un JWT de una cuenta del personal.
+        from rest_framework_simplejwt.tokens import AccessToken
+        personal = get_user_model().objects.create_user(username='api_escritura', password='x', is_staff=True)
+        self.client.defaults['HTTP_AUTHORIZATION'] = f'Bearer {AccessToken.for_user(personal)}'
         self.categoria = Categoria.objects.create(nombre="Categoría Escritura")
         self.producto = Producto.objects.create(
             nombre="Martillo API", categoria=self.categoria, precio=8990, stock=10,
@@ -1437,3 +1442,489 @@ class LandingArquitecturaTests(TestCase):
                 response = self.client.get(reverse(nombre))
                 self.assertContains(response, 'rel="icon"')
                 self.assertContains(response, 'name="description"')
+
+
+# ---------------------------------------------------------------------------
+# Términos y condiciones editables
+# ---------------------------------------------------------------------------
+class TerminosCondicionesTests(TestCase):
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username='admin_terminos', password='clave-segura-123', is_staff=True,
+        )
+
+    def test_pagina_publica_responde_200_con_contenido_legal_chileno(self):
+        response = self.client.get(reverse('terminos'))
+        self.assertEqual(response.status_code, 200)
+        for texto in (
+            'Términos y condiciones',
+            'Ley N° 19.496',
+            'garantía legal',
+            '6 meses',
+            'derecho de retracto',
+            '10 días',
+            'IVA',
+            'SERNAC',
+            'Ley N° 19.628',
+        ):
+            with self.subTest(texto=texto):
+                self.assertContains(response, texto)
+
+    def test_texto_se_renderiza_con_titulos_y_listas(self):
+        response = self.client.get(reverse('terminos'))
+        self.assertContains(response, '<h2>')
+        self.assertContains(response, '<li>')
+
+    def test_administrador_edita_los_terminos_desde_el_panel(self):
+        self.client.force_login(self.staff)
+        response = self.client.post(reverse('admin_landing'), {
+            'accion': 'guardar_contenido',
+            'terminos_texto': '## Cláusula nueva\n\nTexto actualizado por el administrador.',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.client.logout()
+        pagina = self.client.get(reverse('terminos'))
+        self.assertContains(pagina, '<h2>Cláusula nueva</h2>', html=False)
+        self.assertContains(pagina, 'Texto actualizado por el administrador.')
+        self.assertNotContains(pagina, 'garantía legal')
+        self.assertContains(pagina, 'Última actualización')
+
+    def test_panel_muestra_el_editor_de_terminos(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse('admin_landing'))
+        self.assertContains(response, 'name="terminos_texto"')
+
+    def test_el_html_del_texto_se_escapa(self):
+        ContenidoSitio.objects.update_or_create(
+            clave='terminos_texto', defaults={'valor': '<script>alert(1)</script>'},
+        )
+        response = self.client.get(reverse('terminos'))
+        self.assertNotContains(response, '<script>alert(1)</script>')
+        self.assertContains(response, '&lt;script&gt;')
+
+    def test_filtro_texto_legal_convierte_formato_simple(self):
+        from .templatetags.formato import texto_legal
+        html = texto_legal('## Título\n\nPárrafo uno\n\n- a\n- b')
+        self.assertIn('<h2>Título</h2>', html)
+        self.assertIn('<p>Párrafo uno</p>', html)
+        self.assertIn('<ul><li>a</li><li>b</li></ul>', html)
+
+    def test_pie_de_pagina_enlaza_terminos_y_despacho(self):
+        response = self.client.get(reverse('inicio'))
+        self.assertContains(response, f'href="{reverse("terminos")}"')
+        self.assertContains(response, f'href="{reverse("despacho")}"')
+
+
+# ---------------------------------------------------------------------------
+# Cálculo de despacho (km + kg + tarifa fija)
+# ---------------------------------------------------------------------------
+class CalculoDespachoTests(TestCase):
+    def setUp(self):
+        from .models import ConfiguracionDespacho
+        self.config = ConfiguracionDespacho(
+            tarifa_fija=2990, tarifa_por_km=250, tarifa_por_kg=90,
+            peso_promedio_kg=Decimal('2.00'), km_maximo=40, peso_maximo_kg=Decimal('120'),
+        )
+
+    def test_total_es_fijo_mas_km_mas_kg(self):
+        from .despacho import calcular_despacho
+        r = calcular_despacho(10, 3, self.config)
+        self.assertEqual(r['peso_kg'], Decimal('6.00'))
+        self.assertEqual(r['fijo'], 2990)
+        self.assertEqual(r['por_km'], 2500)
+        self.assertEqual(r['por_peso'], 540)
+        self.assertEqual(r['total'], 6030)
+
+    def test_desglosa_iva_incluido_del_19_por_ciento(self):
+        from .despacho import calcular_despacho
+        r = calcular_despacho(10, 3, self.config)
+        self.assertEqual(r['neto'], 5067)
+        self.assertEqual(r['iva'], 963)
+        self.assertEqual(r['neto'] + r['iva'], r['total'])
+
+    def test_km_decimales_se_redondean_al_peso(self):
+        from .despacho import calcular_despacho
+        r = calcular_despacho(Decimal('7.5'), 1, self.config)
+        self.assertEqual(r['por_km'], 1875)
+        self.assertEqual(r['total'], 2990 + 1875 + 180)
+
+    def test_mas_distancia_o_mas_carga_nunca_baja_el_costo(self):
+        from .despacho import calcular_despacho
+        base = calcular_despacho(10, 3, self.config)['total']
+        self.assertGreater(calcular_despacho(11, 3, self.config)['total'], base)
+        self.assertGreater(calcular_despacho(10, 4, self.config)['total'], base)
+
+    def test_rechaza_distancia_fuera_de_rango(self):
+        from .despacho import DespachoInvalido, calcular_despacho
+        for km in (0, -5, 41):
+            with self.subTest(km=km):
+                with self.assertRaisesMessage(DespachoInvalido, 'distancia'):
+                    calcular_despacho(km, 1, self.config)
+
+    def test_rechaza_peso_fuera_de_rango(self):
+        from .despacho import DespachoInvalido, calcular_despacho
+        for unidades in (0, -1, 61):
+            with self.subTest(unidades=unidades):
+                with self.assertRaisesMessage(DespachoInvalido, 'peso'):
+                    calcular_despacho(10, unidades, self.config)
+
+    def test_configuracion_unica_se_crea_con_valores_por_defecto(self):
+        from .models import ConfiguracionDespacho
+        self.assertEqual(ConfiguracionDespacho.objects.count(), 0)
+        config = ConfiguracionDespacho.obtener()
+        self.assertEqual(ConfiguracionDespacho.obtener().pk, config.pk)
+        self.assertEqual(ConfiguracionDespacho.objects.count(), 1)
+        self.assertGreater(config.tarifa_fija, 0)
+        self.assertGreater(config.peso_promedio_kg, 0)
+
+    def test_migracion_carga_comunas_con_distancia(self):
+        from .models import ZonaDespacho
+        self.assertGreaterEqual(ZonaDespacho.objects.count(), 15)
+        self.assertTrue(ZonaDespacho.objects.filter(comuna='Santiago').exists())
+        self.assertFalse(ZonaDespacho.objects.filter(km__lte=0).exists())
+
+
+# ---------------------------------------------------------------------------
+# Página de despacho (calculadora pública)
+# ---------------------------------------------------------------------------
+class DespachoCalculadoraViewTests(TestCase):
+    def setUp(self):
+        from .models import ConfiguracionDespacho, ZonaDespacho
+        ConfiguracionDespacho.objects.all().delete()
+        ConfiguracionDespacho.objects.create(
+            tarifa_fija=2990, tarifa_por_km=250, tarifa_por_kg=90,
+            peso_promedio_kg=Decimal('2.00'), km_maximo=40, peso_maximo_kg=Decimal('120'),
+        )
+        self.zona = ZonaDespacho.objects.create(comuna='Comuna Prueba', km=10)
+
+    def test_muestra_tarifas_y_formulario_sin_calcular(self):
+        response = self.client.get(reverse('despacho'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Despacho')
+        self.assertContains(response, '$2.990')
+        self.assertContains(response, 'Comuna Prueba')
+
+    def test_calcula_por_comuna(self):
+        response = self.client.get(reverse('despacho'), {'comuna': self.zona.pk, 'unidades': 3})
+        self.assertContains(response, '$6.030')
+        self.assertContains(response, '$5.067')
+        self.assertContains(response, '$963')
+
+    def test_calcula_por_km_manual(self):
+        response = self.client.get(reverse('despacho'), {'km': '10', 'unidades': '3'})
+        self.assertContains(response, '$6.030')
+
+    def test_distancia_fuera_de_cobertura_muestra_error_sin_romper(self):
+        response = self.client.get(reverse('despacho'), {'km': '90', 'unidades': '3'})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'distancia')
+        self.assertNotContains(response, 'Total del despacho')
+
+    def test_datos_no_numericos_no_rompen_la_pagina(self):
+        response = self.client.get(reverse('despacho'), {'km': 'abc', 'unidades': 'x'})
+        self.assertEqual(response.status_code, 200)
+
+    def test_unidades_se_precargan_desde_el_carrito(self):
+        sesion = self.client.session
+        sesion['carrito'] = {
+            '1': {'id': 1, 'nombre': 'A', 'precio': 1000, 'cantidad': 2},
+            '2': {'id': 2, 'nombre': 'B', 'precio': 500, 'cantidad': 3},
+        }
+        sesion.save()
+        response = self.client.get(reverse('despacho'))
+        self.assertContains(response, 'value="5"')
+
+
+# ---------------------------------------------------------------------------
+# Solicitud de despacho asociada a la cuenta
+# ---------------------------------------------------------------------------
+class SolicitudDespachoTests(TestCase):
+    def setUp(self):
+        from .models import ConfiguracionDespacho, ZonaDespacho
+        ConfiguracionDespacho.objects.all().delete()
+        ConfiguracionDespacho.objects.create(
+            tarifa_fija=2990, tarifa_por_km=250, tarifa_por_kg=90,
+            peso_promedio_kg=Decimal('2.00'), km_maximo=40, peso_maximo_kg=Decimal('120'),
+        )
+        self.zona = ZonaDespacho.objects.create(comuna='Comuna Prueba', km=10)
+        self.url = reverse('despacho_solicitar')
+        self.datos = {
+            'nombre_contacto': 'María Pérez',
+            'telefono': '+56 9 1234 5678',
+            'direccion': 'Av. Siempre Viva 742, depto 3',
+            'comuna': self.zona.pk,
+            'referencia': 'Portón verde',
+            'unidades': 3,
+        }
+
+    def _iniciar_sesion(self, usuario='cliente1'):
+        sesion = self.client.session
+        sesion['usuario_ficticio'] = usuario
+        sesion['usuario_registrado'] = {'usuario': usuario, 'correo': f'{usuario}@correo.cl', 'contrasena': 'x'}
+        sesion.save()
+
+    def test_sin_sesion_redirige_al_login(self):
+        response = self.client.get(self.url)
+        self.assertRedirects(response, f"{reverse('login')}?next={self.url}", fetch_redirect_response=False)
+
+    def test_formulario_se_muestra_con_sesion(self):
+        self._iniciar_sesion()
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'name="direccion"')
+        self.assertContains(response, 'cliente1')
+
+    def test_solicitud_valida_queda_asociada_a_la_cuenta_con_costo_calculado(self):
+        from .models import SolicitudDespacho
+        self._iniciar_sesion('cliente1')
+        response = self.client.post(self.url, self.datos)
+        self.assertRedirects(response, reverse('despacho_solicitudes'), fetch_redirect_response=False)
+        solicitud = SolicitudDespacho.objects.get()
+        self.assertEqual(solicitud.cuenta, 'cliente1')
+        self.assertEqual(solicitud.correo, 'cliente1@correo.cl')
+        self.assertEqual(solicitud.comuna, self.zona)
+        self.assertEqual(solicitud.km, 10)
+        self.assertEqual(solicitud.peso_kg, Decimal('6.00'))
+        self.assertEqual(solicitud.total, 6030)
+        self.assertEqual(solicitud.estado, SolicitudDespacho.Estado.SOLICITADO)
+
+    def test_el_costo_lo_calcula_el_servidor_aunque_el_cliente_lo_envie(self):
+        from .models import SolicitudDespacho
+        self._iniciar_sesion()
+        self.client.post(self.url, dict(self.datos, total=1, km=1))
+        self.assertEqual(SolicitudDespacho.objects.get().total, 6030)
+
+    def test_usuario_django_autenticado_queda_en_la_solicitud(self):
+        from .models import SolicitudDespacho
+        usuario = get_user_model().objects.create_user(username='staff_d', password='x', is_staff=True)
+        self.client.force_login(usuario)
+        self._iniciar_sesion('staff_d')
+        self.client.post(self.url, self.datos)
+        self.assertEqual(SolicitudDespacho.objects.get().usuario, usuario)
+
+    def test_telefono_invalido_se_rechaza(self):
+        from .models import SolicitudDespacho
+        self._iniciar_sesion()
+        response = self.client.post(self.url, dict(self.datos, telefono='12345'))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(SolicitudDespacho.objects.exists())
+        self.assertContains(response, 'teléfono')
+
+    def test_campos_obligatorios_vacios_se_rechazan(self):
+        from .models import SolicitudDespacho
+        self._iniciar_sesion()
+        response = self.client.post(self.url, {})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(SolicitudDespacho.objects.exists())
+
+    def test_peso_sobre_el_maximo_se_rechaza(self):
+        from .models import SolicitudDespacho
+        self._iniciar_sesion()
+        response = self.client.post(self.url, dict(self.datos, unidades=61))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(SolicitudDespacho.objects.exists())
+        self.assertContains(response, 'peso')
+
+    def test_fecha_preferida_en_domingo_o_pasada_se_rechaza(self):
+        import datetime
+        from .models import SolicitudDespacho
+        self._iniciar_sesion()
+        hoy = timezone.localdate()
+        domingo = hoy + datetime.timedelta(days=(6 - hoy.weekday()) % 7 or 7)
+        ayer = hoy - datetime.timedelta(days=1)
+        for fecha in (domingo, ayer):
+            with self.subTest(fecha=fecha):
+                response = self.client.post(self.url, dict(self.datos, fecha_preferida=fecha.isoformat()))
+                self.assertEqual(response.status_code, 200)
+        self.assertFalse(SolicitudDespacho.objects.exists())
+
+    def test_fecha_preferida_dia_habil_se_acepta(self):
+        import datetime
+        from .models import SolicitudDespacho
+        self._iniciar_sesion()
+        fecha = timezone.localdate() + datetime.timedelta(days=1)
+        while fecha.weekday() == 6:
+            fecha += datetime.timedelta(days=1)
+        self.client.post(self.url, dict(self.datos, fecha_preferida=fecha.isoformat()))
+        self.assertEqual(SolicitudDespacho.objects.get().fecha_preferida, fecha)
+
+    def test_pedido_asociado_debe_ser_de_la_misma_cuenta(self):
+        from .models import SolicitudDespacho
+        propio = Pedido.objects.create(nombre_cliente='cliente1', total=1000)
+        ajeno = Pedido.objects.create(nombre_cliente='otro', total=1000)
+        self._iniciar_sesion('cliente1')
+        rechazo = self.client.post(self.url, dict(self.datos, pedido=ajeno.pk))
+        self.assertEqual(rechazo.status_code, 200)
+        self.assertFalse(SolicitudDespacho.objects.exists())
+        self.client.post(self.url, dict(self.datos, pedido=propio.pk))
+        self.assertEqual(SolicitudDespacho.objects.get().pedido, propio)
+
+    def test_listado_muestra_solo_las_solicitudes_de_la_cuenta(self):
+        self._iniciar_sesion('cliente1')
+        self.client.post(self.url, dict(self.datos, direccion='Calle Propia 123'))
+        self.client.logout()
+        self._iniciar_sesion('cliente2')
+        self.client.post(self.url, dict(self.datos, direccion='Calle Ajena 999'))
+        response = self.client.get(reverse('despacho_solicitudes'))
+        self.assertContains(response, 'Calle Ajena 999')
+        self.assertNotContains(response, 'Calle Propia 123')
+
+    def test_listado_sin_sesion_redirige_al_login(self):
+        response = self.client.get(reverse('despacho_solicitudes'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('login'), response['Location'])
+
+
+# ---------------------------------------------------------------------------
+# Administración de despachos
+# ---------------------------------------------------------------------------
+class DespachoAdministracionTests(TestCase):
+    def setUp(self):
+        self.staff = get_user_model().objects.create_user(
+            username='staff_despacho', password='x', is_staff=True,
+        )
+        self.client.force_login(self.staff)
+
+    def test_modelos_registrados_y_accesibles_para_el_personal(self):
+        for modelo in ('configuraciondespacho', 'zonadespacho', 'solicituddespacho'):
+            with self.subTest(modelo=modelo):
+                response = self.client.get(reverse(f'admin:catalogo_{modelo}_changelist'))
+                self.assertEqual(response.status_code, 200)
+
+    def test_menu_administrativo_enlaza_los_despachos(self):
+        response = self.client.get(reverse('admin_landing'))
+        self.assertContains(response, reverse('admin:catalogo_solicituddespacho_changelist'))
+
+
+class ApiJwtTests(TestCase):
+    """Etapa 3: autenticación JWT. Lectura pública; escritura solo con token del personal."""
+
+    def setUp(self):
+        User = get_user_model()
+        self.clave = 'clave-segura-123'
+        self.staff = User.objects.create_user(username='api_staff', password=self.clave, is_staff=True)
+        self.cliente = User.objects.create_user(username='api_cliente', password=self.clave)
+        self.categoria = Categoria.objects.create(nombre="Categoría JWT")
+        self.producto = Producto.objects.create(
+            nombre="Llave JWT", categoria=self.categoria, precio=5990, stock=3,
+        )
+        self.url_lista = '/api/productos/'
+        self.url_detalle = f'/api/productos/{self.producto.pk}/'
+        self.datos = {'nombre': 'Alicate nuevo', 'categoria': 'Categoría JWT', 'precio': 7990, 'stock': 2}
+
+    def _token(self, username='api_staff'):
+        response = self.client.post(
+            '/api/token/', {'username': username, 'password': self.clave}, content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def _con_token(self, metodo, url, datos=None, token=None):
+        return getattr(self.client, metodo)(
+            url, data=datos, content_type='application/json',
+            HTTP_AUTHORIZATION=f'Bearer {token}',
+        )
+
+    # --- obtención de tokens ---
+    def test_credenciales_validas_entregan_access_y_refresh(self):
+        tokens = self._token()
+        self.assertEqual(set(tokens), {'access', 'refresh'})
+
+    def test_credenciales_incorrectas_responden_401(self):
+        response = self.client.post(
+            '/api/token/', {'username': 'api_staff', 'password': 'otra'}, content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertNotIn('access', response.json())
+
+    def test_cuenta_inactiva_no_obtiene_token(self):
+        self.staff.is_active = False
+        self.staff.save()
+        response = self.client.post(
+            '/api/token/', {'username': 'api_staff', 'password': self.clave}, content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_token_sin_datos_responde_400(self):
+        response = self.client.post('/api/token/', {}, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_refresh_entrega_un_access_nuevo_que_sirve_para_escribir(self):
+        refresh = self._token()['refresh']
+        response = self.client.post('/api/token/refresh/', {'refresh': refresh}, content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        nuevo = response.json()['access']
+        self.assertEqual(self._con_token('post', self.url_lista, self.datos, nuevo).status_code, 201)
+
+    def test_refresh_invalido_responde_401(self):
+        response = self.client.post('/api/token/refresh/', {'refresh': 'no-es-un-token'}, content_type='application/json')
+        self.assertEqual(response.status_code, 401)
+
+    # --- lectura pública ---
+    def test_lectura_sigue_siendo_publica_sin_token(self):
+        self.assertEqual(self.client.get(self.url_lista).status_code, 200)
+        self.assertEqual(self.client.get(self.url_detalle).status_code, 200)
+
+    def test_la_api_no_expone_el_costo_interno(self):
+        self.assertNotIn('costo', self.client.get(self.url_detalle).json())
+
+    # --- escritura sin token: 401 ---
+    def test_escritura_sin_token_responde_401_y_no_modifica_nada(self):
+        cantidad = Producto.objects.count()
+        self.assertEqual(self.client.post(self.url_lista, self.datos, content_type='application/json').status_code, 401)
+        self.assertEqual(self.client.put(self.url_detalle, self.datos, content_type='application/json').status_code, 401)
+        self.assertEqual(self.client.patch(self.url_detalle, {'stock': 99}, content_type='application/json').status_code, 401)
+        self.assertEqual(self.client.delete(self.url_detalle).status_code, 401)
+        self.assertEqual(Producto.objects.count(), cantidad)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 3)
+
+    def test_respuesta_401_indica_el_esquema_bearer(self):
+        response = self.client.post(self.url_lista, self.datos, content_type='application/json')
+        self.assertIn('Bearer', response['WWW-Authenticate'])
+
+    def test_token_mal_formado_responde_401(self):
+        response = self._con_token('post', self.url_lista, self.datos, 'abc.def.ghi')
+        self.assertEqual(response.status_code, 401)
+
+    def test_token_expirado_responde_401(self):
+        from datetime import timedelta
+        from rest_framework_simplejwt.tokens import AccessToken
+        token = AccessToken.for_user(self.staff)
+        token.set_exp(lifetime=-timedelta(minutes=1))
+        self.assertEqual(self._con_token('post', self.url_lista, self.datos, str(token)).status_code, 401)
+
+    def test_refresh_token_no_sirve_como_access_token(self):
+        refresh = self._token()['refresh']
+        self.assertEqual(self._con_token('post', self.url_lista, self.datos, refresh).status_code, 401)
+
+    # --- escritura con token ---
+    def test_escritura_con_token_del_personal_funciona(self):
+        access = self._token()['access']
+        self.assertEqual(self._con_token('post', self.url_lista, self.datos, access).status_code, 201)
+        self.assertEqual(self._con_token('patch', self.url_detalle, {'stock': 10}, access).status_code, 200)
+        self.assertEqual(self._con_token('delete', self.url_detalle, None, access).status_code, 204)
+
+    def test_con_token_los_datos_invalidos_siguen_dando_400(self):
+        access = self._token()['access']
+        response = self._con_token('post', self.url_lista, dict(self.datos, precio=-1), access)
+        self.assertEqual(response.status_code, 400)
+
+    def test_cuenta_sin_permisos_de_personal_recibe_403(self):
+        access = self._token('api_cliente')['access']
+        cantidad = Producto.objects.count()
+        self.assertEqual(self._con_token('post', self.url_lista, self.datos, access).status_code, 403)
+        self.assertEqual(self._con_token('delete', self.url_detalle, None, access).status_code, 403)
+        self.assertEqual(Producto.objects.count(), cantidad)
+        self.assertEqual(self.client.get(self.url_lista, HTTP_AUTHORIZATION=f'Bearer {access}').status_code, 200)
+
+    # --- configuración ---
+    def test_clave_de_firma_es_distinta_de_la_secret_key(self):
+        self.assertNotEqual(settings.SIMPLE_JWT['SIGNING_KEY'], settings.SECRET_KEY)
+        self.assertGreaterEqual(len(settings.SIMPLE_JWT['SIGNING_KEY']), 32)
+
+    def test_access_token_dura_poco_y_el_refresh_un_dia_como_maximo(self):
+        from datetime import timedelta
+        self.assertLessEqual(settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'], timedelta(hours=1))
+        self.assertLessEqual(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'], timedelta(days=1))
+        self.assertEqual(settings.SIMPLE_JWT['AUTH_HEADER_TYPES'], ('Bearer',))
