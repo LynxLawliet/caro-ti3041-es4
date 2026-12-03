@@ -1,0 +1,101 @@
+{% extends 'catalogo/base.html' %}
+{% load static formato %}
+
+{% block title %}Despacho a obra y domicilio | {{ contenido.marca }}{% endblock %}
+{% block meta_descripcion %}Calcula el costo de despacho de {{ contenido.marca }} según la distancia, el peso de la carga y una tarifa fija, con IVA incluido.{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'catalogo/css/despacho.css' %}?v=1.0">
+{% endblock %}
+
+{% block content %}
+<section class="despacho contenedor" aria-labelledby="despacho-titulo">
+    <header class="despacho__encabezado">
+        <p class="despacho__etiqueta">Entrega a domicilio y a obra</p>
+        <h1 id="despacho-titulo">Despacho</h1>
+        <p>Calcula cuánto cuesta recibir tus materiales. El valor depende de la distancia desde la tienda, del peso de la carga y de una tarifa fija por viaje. Todos los montos incluyen IVA.</p>
+    </header>
+
+    <div class="despacho__rejilla">
+        <div class="despacho__columna">
+            <form class="despacho-tarjeta despacho-calculadora" method="get" action="{% url 'despacho' %}#resultado">
+                <h2>Calcular despacho</h2>
+                <label>Comuna de entrega
+                    <select name="comuna" class="campo-formulario campo-select">
+                        <option value="">Otra ubicación (indicar kilómetros)</option>
+                        {% for z in zonas %}
+                            <option value="{{ z.pk }}" {% if comuna_id == z.pk|stringformat:"s" %}selected{% endif %}>{{ z.comuna }} · {{ z.km }} km</option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <label>Distancia en kilómetros <small>(solo si tu comuna no está en la lista)</small>
+                    <input class="campo-formulario" type="number" name="km" min="0.1" max="{{ config.km_maximo }}" step="0.1" value="{{ km }}" inputmode="decimal">
+                </label>
+                <label>Unidades a despachar
+                    <input class="campo-formulario" type="number" name="unidades" min="1" max="500" step="1" value="{{ unidades }}" inputmode="numeric">
+                </label>
+                <button type="submit" class="button button--primary">Calcular despacho</button>
+            </form>
+
+            <div id="resultado">
+            {% if error %}
+                <div class="alerta alerta--error despacho-alerta" role="alert">{{ error }}</div>
+            {% endif %}
+
+            {% if resultado %}
+                <section class="despacho-tarjeta despacho-resultado" aria-labelledby="resultado-titulo">
+                    <h2 id="resultado-titulo">Tu despacho</h2>
+                    <table class="despacho-tabla">
+                        <tbody>
+                            <tr><th scope="row">Tarifa fija por viaje</th><td>{{ resultado.fijo|clp }}</td></tr>
+                            <tr><th scope="row">Distancia: {{ resultado.km|floatformat:"-1" }} km × {{ config.tarifa_por_km|clp }}/km</th><td>{{ resultado.por_km|clp }}</td></tr>
+                            <tr><th scope="row">Carga: {{ resultado.peso_kg|floatformat:"-2" }} kg ({{ resultado.unidades }} u) × {{ config.tarifa_por_kg|clp }}/kg</th><td>{{ resultado.por_peso|clp }}</td></tr>
+                        </tbody>
+                        <tfoot>
+                            <tr class="despacho-tabla__total"><th scope="row">Total del despacho (IVA incluido)</th><td>{{ resultado.total|clp }}</td></tr>
+                            <tr><th scope="row">Valor neto</th><td>{{ resultado.neto|clp }}</td></tr>
+                            <tr><th scope="row">IVA 19 %</th><td>{{ resultado.iva|clp }}</td></tr>
+                        </tfoot>
+                    </table>
+                    <a class="boton-detalle" href="{% url 'despacho_solicitar' %}?unidades={{ resultado.unidades }}{% if zona %}&amp;comuna={{ zona.pk }}{% endif %}">Solicitar este despacho →</a>
+                    <p class="despacho-nota">Para solicitarlo necesitas iniciar sesión: la solicitud queda asociada a tu cuenta.</p>
+                </section>
+            {% endif %}
+            </div>
+        </div>
+
+        <aside class="despacho__columna">
+            <section class="despacho-tarjeta" aria-labelledby="formula-titulo">
+                <h2 id="formula-titulo">Cómo se calcula</h2>
+                <p class="despacho-formula">Costo = tarifa fija + (km × tarifa por km) + (kg × tarifa por kg)</p>
+                <ul class="despacho-lista">
+                    <li><strong>Tarifa fija:</strong> {{ config.tarifa_fija|clp }} por viaje.</li>
+                    <li><strong>Distancia:</strong> {{ config.tarifa_por_km|clp }} por kilómetro desde la tienda, hasta {{ config.km_maximo }} km.</li>
+                    <li><strong>Carga:</strong> {{ config.tarifa_por_kg|clp }} por kilo, hasta {{ config.peso_maximo_kg|floatformat:"-0" }} kg por viaje.</li>
+                    <li><strong>Peso estimado:</strong> cada unidad pesa en promedio {{ config.peso_promedio_kg|floatformat:"-2" }} kg, porque vendemos herramientas y materiales livianos; sin maquinaria pesada, la variación entre pedidos es baja.</li>
+                </ul>
+                <p class="despacho-nota">Despachamos de lunes a sábado, sin domingos ni festivos. Condiciones completas en los <a href="{% url 'terminos' %}">términos y condiciones</a>.</p>
+            </section>
+
+            <section class="despacho-tarjeta" aria-labelledby="referencia-titulo">
+                <h2 id="referencia-titulo">Costo referencial por comuna</h2>
+                <p class="despacho-nota">Para 5 unidades (≈ {{ peso_ejemplo|floatformat:"-1" }} kg). Las distancias son aproximadas.</p>
+                <div class="despacho-tabla-scroll">
+                    <table class="despacho-tabla despacho-tabla--zonas">
+                        <thead><tr><th scope="col">Comuna</th><th scope="col">Km</th><th scope="col">Total</th></tr></thead>
+                        <tbody>
+                            {% for fila in referencia %}
+                                <tr>
+                                    <th scope="row">{{ fila.zona.comuna }}</th>
+                                    <td>{{ fila.zona.km|floatformat:"-1" }}</td>
+                                    <td>{{ fila.costo|clp }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </aside>
+    </div>
+</section>
+{% endblock %}

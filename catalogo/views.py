@@ -13,17 +13,22 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.text import slugify
 
+from . import despacho as calculo_despacho
 from . import finanzas, graficos
-from .forms import ConsultaClienteForm, ProductoForm, RespuestaConsultaForm
+from .forms import ConsultaClienteForm, ProductoForm, RespuestaConsultaForm, SolicitudDespachoForm
 from .models import (
     Categoria,
+    ConfiguracionDespacho,
     ConsultaCliente,
     ContenidoSitio,
     DetallePedido,
     Pedido,
     Producto,
     RegistroAdministrativo,
+    SolicitudDespacho,
+    ZonaDespacho,
 )
+from .terminos import TERMINOS_POR_DEFECTO
 
 CATEGORIA_VISUAL = {
     "herramientas-manuales": "🔨",
@@ -74,6 +79,7 @@ CONTENIDO_POR_DEFECTO = {
     'lista_cta_titulo': '¿Listo para empezar tu próximo proyecto?',
     'lista_cta_descripcion': 'Selecciona tus productos, revisa tu carrito y completa tu compra.',
     'footer_descripcion': 'Tu aliado estratégico en materiales y soluciones de construcción profesional.',
+    'terminos_texto': TERMINOS_POR_DEFECTO,
 }
 
 def index(request):
@@ -1183,3 +1189,134 @@ def responder_consulta(request, id):
         'contenido': cargar_contenido(),
     }
     return render(request, 'catalogo/responder_consulta.html', contexto)
+
+
+def terminos(request):
+    """Términos y condiciones: el texto se edita desde el Panel de administración."""
+    registro = ContenidoSitio.objects.filter(clave='terminos_texto').first()
+    return render(request, 'catalogo/terminos.html', {
+        'actualizado': registro.actualizado_en if registro else None,
+    })
+
+
+def _cuenta_actual(request):
+    """Cuenta con la que se inició sesión (misma convención que el checkout)."""
+    cuenta = request.session.get('usuario_ficticio')
+    if not cuenta and request.user.is_authenticated:
+        cuenta = request.user.get_username()
+    return cuenta or ''
+
+
+def _redirigir_a_login(request, nombre_ruta):
+    messages.info(request, 'Inicia sesión para solicitar o revisar tus despachos.')
+    return redirect(f"{reverse('login')}?next={reverse(nombre_ruta)}")
+
+
+def despacho(request):
+    """Calculadora pública: tarifa fija + km de la comuna + kg de carga estimada."""
+    config = ConfiguracionDespacho.obtener()
+    zonas = ZonaDespacho.objects.filter(activa=True)
+    unidades_carrito = calculo_despacho.unidades_en_carrito(_obtener_carrito(request))
+
+    comuna_id = request.GET.get('comuna', '').strip()
+    km_manual = request.GET.get('km', '').strip()
+    unidades = request.GET.get('unidades', '').strip() or str(unidades_carrito or 1)
+
+    resultado = error = zona = None
+    if comuna_id or km_manual:
+        km = km_manual
+        if comuna_id:
+            zona = zonas.filter(pk=comuna_id).first() if comuna_id.isdigit() else None
+            if zona is None:
+                error = 'Elige una comuna de la lista o ingresa la distancia en kilómetros.'
+            else:
+                km = zona.km
+        if error is None:
+            try:
+                resultado = calculo_despacho.calcular_despacho(km, unidades, config)
+            except calculo_despacho.DespachoInvalido as problema:
+                error = str(problema)
+
+    referencia = []
+    for una_zona in zonas:
+        try:
+            referencia.append({
+                'zona': una_zona,
+                'costo': calculo_despacho.calcular_despacho(una_zona.km, 5, config)['total'],
+            })
+        except calculo_despacho.DespachoInvalido:
+            continue
+
+    return render(request, 'catalogo/despacho.html', {
+        'config': config,
+        'zonas': zonas,
+        'zona': zona,
+        'comuna_id': comuna_id,
+        'km': km_manual,
+        'unidades': unidades,
+        'resultado': resultado,
+        'error': error,
+        'referencia': referencia,
+        'peso_ejemplo': (config.peso_promedio_kg * 5).normalize(),
+    })
+
+
+def solicitar_despacho(request):
+    """Formulario de despacho: queda asociado a la cuenta con la que se inició sesión."""
+    cuenta = _cuenta_actual(request)
+    if not cuenta:
+        return _redirigir_a_login(request, 'despacho_solicitar')
+
+    config = ConfiguracionDespacho.obtener()
+    registrada = request.session.get('usuario_registrado') or {}
+    correo = registrada.get('correo', '') or getattr(request.user, 'email', '')
+
+    if request.method == 'POST':
+        form = SolicitudDespachoForm(request.POST, cuenta=cuenta, config=config)
+        if form.is_valid():
+            calculo = form.calculo
+            solicitud = form.save(commit=False)
+            solicitud.cuenta = cuenta
+            solicitud.usuario = request.user if request.user.is_authenticated else None
+            solicitud.correo = correo
+            solicitud.km = calculo['km']
+            solicitud.peso_kg = calculo['peso_kg']
+            solicitud.costo_fijo = calculo['fijo']
+            solicitud.costo_km = calculo['por_km']
+            solicitud.costo_peso = calculo['por_peso']
+            solicitud.total = calculo['total']
+            solicitud.neto = calculo['neto']
+            solicitud.iva = calculo['iva']
+            solicitud.save()
+            messages.success(
+                request,
+                f'Recibimos tu solicitud de despacho a {solicitud.comuna.comuna}. '
+                'Te contactaremos para confirmar la fecha.',
+            )
+            return redirect('despacho_solicitudes')
+        messages.error(request, 'Revisa los datos señalados en el formulario.')
+    else:
+        unidades = calculo_despacho.unidades_en_carrito(_obtener_carrito(request)) or 1
+        inicial = {'nombre_contacto': cuenta, 'unidades': request.GET.get('unidades') or unidades}
+        if request.GET.get('comuna', '').isdigit():
+            inicial['comuna'] = int(request.GET['comuna'])
+        form = SolicitudDespachoForm(initial=inicial, cuenta=cuenta, config=config)
+
+    return render(request, 'catalogo/despacho_solicitar.html', {
+        'form': form,
+        'cuenta': cuenta,
+        'correo': correo,
+        'config': config,
+    })
+
+
+def despacho_solicitudes(request):
+    """Solicitudes de despacho de la cuenta con sesión iniciada."""
+    cuenta = _cuenta_actual(request)
+    if not cuenta:
+        return _redirigir_a_login(request, 'despacho_solicitudes')
+    solicitudes = SolicitudDespacho.objects.filter(cuenta=cuenta).select_related('comuna', 'pedido')
+    return render(request, 'catalogo/despacho_solicitudes.html', {
+        'solicitudes': solicitudes,
+        'cuenta': cuenta,
+    })

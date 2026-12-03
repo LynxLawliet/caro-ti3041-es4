@@ -1,0 +1,36 @@
+{% extends 'catalogo/base.html' %}
+{% load static formato %}
+
+{% block title %}Términos y condiciones | {{ contenido.marca }}{% endblock %}
+{% block meta_descripcion %}Términos y condiciones de compra, despacho, devoluciones y protección de datos de {{ contenido.marca }}.{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'catalogo/css/despacho.css' %}?v=1.0">
+{% endblock %}
+
+{% block content %}
+<section class="pagina-legal contenedor" aria-labelledby="terminos-titulo">
+    <nav class="formulario-migas" aria-label="Migas de pan">
+        <a href="{% url 'inicio' %}">Inicio</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Términos y condiciones</span>
+    </nav>
+
+    <header class="pagina-legal__encabezado">
+        <h1 id="terminos-titulo">Términos y condiciones</h1>
+        <p>{{ contenido.marca }} · Compras a distancia y despacho a domicilio en Chile</p>
+        {% if actualizado %}
+            <p class="pagina-legal__fecha">Última actualización: <time datetime="{{ actualizado|date:'Y-m-d' }}">{{ actualizado|date:'d \d\e F \d\e Y' }}</time></p>
+        {% endif %}
+    </header>
+
+    <article class="documento-legal">
+        {{ contenido.terminos_texto|texto_legal }}
+    </article>
+
+    <p class="pagina-legal__pie">
+        ¿Dudas sobre estos términos? <a href="{% url 'contacto' %}">Escríbenos</a> o revisa
+        <a href="{% url 'despacho' %}">cómo calculamos el despacho</a>.
+    </p>
+</section>
+{% endblock %}

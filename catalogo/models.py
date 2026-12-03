@@ -305,3 +305,124 @@ class ConsultaCliente(models.Model):
     def respondida(self):
         return self.respondida_en is not None
 
+
+
+class ConfiguracionDespacho(models.Model):
+    """Tarifas del despacho a domicilio (una sola fila, editable desde el administrador).
+
+    Todos los montos están en pesos chilenos con IVA incluido.
+    Costo = tarifa fija + (km × tarifa por km) + (kg × tarifa por kg).
+    El peso se estima como unidades × peso promedio de un producto de ferretería.
+    """
+
+    tarifa_fija = models.DecimalField(
+        "tarifa fija por despacho ($, IVA incl.)", max_digits=12, decimal_places=0,
+        default=2990, validators=[MinValueValidator(0)],
+    )
+    tarifa_por_km = models.DecimalField(
+        "tarifa por kilómetro ($/km, IVA incl.)", max_digits=12, decimal_places=0,
+        default=250, validators=[MinValueValidator(0)],
+    )
+    tarifa_por_kg = models.DecimalField(
+        "tarifa por kilo de carga ($/kg, IVA incl.)", max_digits=12, decimal_places=0,
+        default=90, validators=[MinValueValidator(0)],
+    )
+    peso_promedio_kg = models.DecimalField(
+        "peso promedio por unidad (kg)", max_digits=6, decimal_places=2,
+        default=Decimal("2.00"), validators=[MinValueValidator(Decimal("0.01"))],
+        help_text="Promedio de una herramienta o material de la ferretería; se usa para estimar la carga.",
+    )
+    km_maximo = models.PositiveIntegerField(
+        "distancia máxima de cobertura (km)", default=40, validators=[MinValueValidator(1)],
+    )
+    peso_maximo_kg = models.DecimalField(
+        "carga máxima por despacho (kg)", max_digits=7, decimal_places=2,
+        default=Decimal("120.00"), validators=[MinValueValidator(Decimal("1"))],
+        help_text="Capacidad del vehículo de reparto liviano.",
+    )
+
+    class Meta:
+        verbose_name = "configuración de despacho"
+        verbose_name_plural = "configuración de despacho"
+
+    def __str__(self):
+        return "Tarifas de despacho"
+
+    @classmethod
+    def obtener(cls):
+        configuracion = cls.objects.order_by("pk").first()
+        if configuracion is None:
+            configuracion = cls.objects.create()
+        return configuracion
+
+
+class ZonaDespacho(models.Model):
+    """Comuna con cobertura y su distancia aproximada desde la tienda."""
+
+    comuna = models.CharField(max_length=100, unique=True)
+    km = models.DecimalField(
+        "distancia desde la tienda (km)", max_digits=5, decimal_places=1,
+        validators=[MinValueValidator(Decimal("0.1"))],
+    )
+    activa = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ("comuna",)
+        verbose_name = "zona de despacho"
+        verbose_name_plural = "zonas de despacho"
+
+    def __str__(self):
+        return f"{self.comuna} ({self.km} km)"
+
+
+class SolicitudDespacho(models.Model):
+    class Estado(models.TextChoices):
+        SOLICITADO = "solicitado", "Solicitado"
+        PROGRAMADO = "programado", "Programado"
+        EN_RUTA = "en_ruta", "En ruta"
+        ENTREGADO = "entregado", "Entregado"
+        CANCELADO = "cancelado", "Cancelado"
+
+    # Cuenta con la que se inició sesión (misma convención que Pedido.nombre_cliente).
+    cuenta = models.CharField(max_length=150)
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="solicitudes_despacho",
+    )
+    correo = models.EmailField(blank=True)
+    pedido = models.ForeignKey(
+        Pedido, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="solicitudes_despacho",
+    )
+    nombre_contacto = models.CharField(max_length=150)
+    telefono = models.CharField(max_length=20)
+    direccion = models.CharField(max_length=255)
+    comuna = models.ForeignKey(
+        ZonaDespacho, on_delete=models.PROTECT, related_name="solicitudes",
+    )
+    referencia = models.CharField(max_length=255, blank=True)
+    fecha_preferida = models.DateField(null=True, blank=True)
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.SOLICITADO)
+    observaciones = models.TextField("observaciones internas", blank=True)
+
+    # Cálculo guardado al momento de la solicitud (no cambia si luego se editan las tarifas).
+    unidades = models.PositiveIntegerField()
+    km = models.DecimalField(max_digits=5, decimal_places=1)
+    peso_kg = models.DecimalField(max_digits=8, decimal_places=2)
+    costo_fijo = models.DecimalField(max_digits=12, decimal_places=0)
+    costo_km = models.DecimalField(max_digits=12, decimal_places=0)
+    costo_peso = models.DecimalField(max_digits=12, decimal_places=0)
+    total = models.DecimalField(max_digits=12, decimal_places=0)
+    neto = models.DecimalField(max_digits=12, decimal_places=0)
+    iva = models.DecimalField(max_digits=12, decimal_places=0)
+
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-creado_en",)
+        verbose_name = "solicitud de despacho"
+        verbose_name_plural = "solicitudes de despacho"
+
+    def __str__(self):
+        return f"Despacho #{self.pk or 'nuevo'} · {self.cuenta}"

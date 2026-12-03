@@ -32,6 +32,7 @@
                         <a href="{% url 'reporte_resumen' %}" class="nav-link {% if url_actual == 'reporte_resumen' or url_actual == 'reporte_critico' %}nav-link--active{% endif %}" {% if url_actual == 'reporte_resumen' or url_actual == 'reporte_critico' %}aria-current="page"{% endif %}>Reportes</a>
                         <a href="{% url 'ventas' %}" class="nav-link {% if url_actual == 'ventas' or url_actual == 'ventas_productos' %}nav-link--active{% endif %}" {% if url_actual == 'ventas' or url_actual == 'ventas_productos' %}aria-current="page"{% endif %}>Ventas</a>
                         <a href="{% url 'admin_consultas' %}" class="nav-link {% if url_actual == 'admin_consultas' or url_actual == 'responder_consulta' %}nav-link--active{% endif %}" {% if url_actual == 'admin_consultas' or url_actual == 'responder_consulta' %}aria-current="page"{% endif %}>Consultas{% if consultas_pendientes %} <span class="nav-badge" aria-label="{{ consultas_pendientes }} pendientes">{{ consultas_pendientes }}</span>{% endif %}</a>
+                        <a href="{% url 'admin:catalogo_solicituddespacho_changelist' %}" class="nav-link">Despachos</a>
                     </nav>
 
                     <!-- Modo Administrativo: Derecha -->
@@ -188,9 +189,9 @@
                 <h2>Servicios y Ayuda</h2>
                 <ul>
                     <li><a href="{% url 'carrito' %}">Cotización temporal</a></li>
-                    <li><a href="{% url 'inicio' %}#beneficios">Despacho a obra</a></li>
+                    <li><a href="{% url 'despacho' %}">Despacho a obra</a></li>
                     <li><a href="{% url 'checkout' %}">Confirmar cotización</a></li>
-                    <li><a href="{% url 'inicio' %}#beneficios">Términos y condiciones</a></li>
+                    <li><a href="{% url 'terminos' %}">Términos y condiciones</a></li>
                 </ul>
             </div>
             <div class="footer-col">

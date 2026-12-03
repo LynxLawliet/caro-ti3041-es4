@@ -1,6 +1,11 @@
+import re
+
 from django import forms
 from django.core.validators import validate_email
-from .models import ConsultaCliente, Producto
+from django.utils import timezone
+
+from . import despacho
+from .models import ConsultaCliente, Pedido, Producto, SolicitudDespacho, ZonaDespacho
 
 
 class ProductoForm(forms.ModelForm):
@@ -197,3 +202,107 @@ class RespuestaConsultaForm(forms.Form):
             'placeholder': 'Escribe aquí la respuesta técnica...',
         }),
     )
+
+
+class SolicitudDespachoForm(forms.ModelForm):
+    """Solicitud de despacho a domicilio asociada a la cuenta con la que se inició sesión.
+
+    El costo nunca viene del formulario: se calcula en el servidor (kilómetros de la comuna
+    elegida + kilos estimados por las unidades + tarifa fija) en `clean()`.
+    """
+
+    unidades = forms.IntegerField(
+        label='Unidades a despachar',
+        min_value=1,
+        max_value=500,
+        help_text='Sirve para estimar el peso de la carga (unidades × peso promedio de un producto).',
+        widget=forms.NumberInput(attrs={'class': 'campo-formulario', 'min': 1}),
+    )
+    fecha_preferida = forms.DateField(
+        label='Fecha preferida (opcional)',
+        required=False,
+        widget=forms.DateInput(attrs={'class': 'campo-formulario', 'type': 'date'}),
+        help_text='Despachamos de lunes a sábado; la fecha final se confirma contigo.',
+    )
+
+    class Meta:
+        model = SolicitudDespacho
+        fields = [
+            'nombre_contacto', 'telefono', 'direccion', 'comuna',
+            'referencia', 'fecha_preferida', 'pedido', 'unidades',
+        ]
+        labels = {
+            'nombre_contacto': 'Nombre de quien recibe',
+            'telefono': 'Teléfono de contacto',
+            'direccion': 'Dirección de entrega',
+            'comuna': 'Comuna',
+            'referencia': 'Referencias para llegar (opcional)',
+            'pedido': 'Pedido asociado (opcional)',
+        }
+        help_texts = {
+            'telefono': 'Formato chileno, por ejemplo +56 9 1234 5678.',
+            'direccion': 'Calle, número y depto u oficina.',
+        }
+        widgets = {
+            'nombre_contacto': forms.TextInput(attrs={'class': 'campo-formulario', 'autocomplete': 'name'}),
+            'telefono': forms.TextInput(attrs={'class': 'campo-formulario', 'autocomplete': 'tel', 'placeholder': '+56 9 1234 5678'}),
+            'direccion': forms.TextInput(attrs={'class': 'campo-formulario', 'autocomplete': 'street-address'}),
+            'comuna': forms.Select(attrs={'class': 'campo-formulario campo-select'}),
+            'referencia': forms.TextInput(attrs={'class': 'campo-formulario'}),
+            'pedido': forms.Select(attrs={'class': 'campo-formulario campo-select'}),
+        }
+
+    def __init__(self, *args, cuenta='', config=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.config = config
+        self.calculo = None
+        self.fields['comuna'].queryset = ZonaDespacho.objects.filter(activa=True)
+        self.fields['comuna'].empty_label = 'Selecciona tu comuna'
+        self.fields['comuna'].label_from_instance = lambda zona: f'{zona.comuna} · {zona.km} km'
+        self.fields['pedido'].required = False
+        self.fields['pedido'].empty_label = 'Sin pedido asociado'
+        self.fields['pedido'].queryset = Pedido.objects.filter(nombre_cliente=cuenta) if cuenta else Pedido.objects.none()
+        self.fields['pedido'].label_from_instance = (
+            lambda pedido: f'Pedido #{pedido.pk} · ${int(pedido.total):,} · {pedido.creado_en:%d-%m-%Y}'.replace(',', '.')
+        )
+
+    def clean_nombre_contacto(self):
+        nombre = self.cleaned_data.get('nombre_contacto', '').strip()
+        if len(nombre) < 3:
+            raise forms.ValidationError('Indica el nombre completo de quien recibirá el despacho.')
+        return nombre
+
+    def clean_telefono(self):
+        digitos = re.sub(r'\D', '', self.cleaned_data.get('telefono', ''))
+        if len(digitos) == 11 and digitos.startswith('56'):
+            digitos = digitos[2:]
+        if not re.fullmatch(r'[2-9]\d{8}', digitos):
+            raise forms.ValidationError('Ingresa un teléfono chileno válido, por ejemplo +56 9 1234 5678.')
+        return f'+56{digitos}'
+
+    def clean_direccion(self):
+        direccion = self.cleaned_data.get('direccion', '').strip()
+        if len(direccion) < 5:
+            raise forms.ValidationError('Ingresa la dirección completa (calle y número).')
+        return direccion
+
+    def clean_fecha_preferida(self):
+        fecha = self.cleaned_data.get('fecha_preferida')
+        if fecha is None:
+            return fecha
+        if fecha < timezone.localdate():
+            raise forms.ValidationError('La fecha preferida no puede ser anterior a hoy.')
+        if fecha.weekday() == 6:
+            raise forms.ValidationError('No realizamos despachos los domingos. Elige un día de lunes a sábado.')
+        return fecha
+
+    def clean(self):
+        datos = super().clean()
+        zona = datos.get('comuna')
+        unidades = datos.get('unidades')
+        if zona is not None and unidades is not None and self.config is not None:
+            try:
+                self.calculo = despacho.calcular_despacho(zona.km, unidades, self.config)
+            except despacho.DespachoInvalido as error:
+                self.add_error('unidades', str(error))
+        return datos

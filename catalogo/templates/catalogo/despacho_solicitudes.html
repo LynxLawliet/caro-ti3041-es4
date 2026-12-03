@@ -1,0 +1,53 @@
+{% extends 'catalogo/base.html' %}
+{% load static formato %}
+
+{% block title %}Mis despachos | {{ contenido.marca }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'catalogo/css/despacho.css' %}?v=1.0">
+{% endblock %}
+
+{% block content %}
+<section class="despacho contenedor" aria-labelledby="mis-despachos-titulo">
+    <header class="despacho__encabezado">
+        <p class="despacho__etiqueta">Cuenta: {{ cuenta }}</p>
+        <h1 id="mis-despachos-titulo">Mis solicitudes de despacho</h1>
+        <p><a class="boton-detalle" href="{% url 'despacho_solicitar' %}">Nueva solicitud →</a></p>
+    </header>
+
+    {% if solicitudes %}
+        <div class="despacho-tabla-scroll">
+            <table class="despacho-tabla despacho-tabla--lista">
+                <thead>
+                    <tr>
+                        <th scope="col">N°</th>
+                        <th scope="col">Entrega</th>
+                        <th scope="col">Carga</th>
+                        <th scope="col">Total</th>
+                        <th scope="col">Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in solicitudes %}
+                        <tr>
+                            <th scope="row">#{{ s.pk }}<br><small>{{ s.creado_en|date:"d-m-Y" }}</small></th>
+                            <td>
+                                {{ s.direccion }}<br>
+                                <small>{{ s.comuna.comuna }} · {{ s.km|floatformat:"-1" }} km{% if s.fecha_preferida %} · preferida {{ s.fecha_preferida|date:"d-m-Y" }}{% endif %}</small>
+                            </td>
+                            <td>{{ s.unidades }} u · {{ s.peso_kg|floatformat:"-2" }} kg{% if s.pedido %}<br><small>Pedido #{{ s.pedido.pk }}</small>{% endif %}</td>
+                            <td>{{ s.total|clp }}<br><small>IVA {{ s.iva|clp }}</small></td>
+                            <td><span class="despacho-estado despacho-estado--{{ s.estado }}">{{ s.get_estado_display }}</span></td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="despacho-tarjeta">
+            <p>Aún no tienes solicitudes de despacho.</p>
+            <a class="boton-detalle" href="{% url 'despacho' %}">Calcular un despacho →</a>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

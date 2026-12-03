@@ -1,0 +1,186 @@
+/* Páginas de despacho y términos y condiciones. Usa los tokens de base.css. */
+
+.despacho,
+.pagina-legal {
+    padding: 2.5rem 1rem 4rem;
+}
+
+.despacho__encabezado,
+.pagina-legal__encabezado {
+    max-width: 46rem;
+    margin-bottom: 2rem;
+}
+
+.despacho__encabezado h1,
+.pagina-legal__encabezado h1 {
+    margin: 0.25rem 0 0.5rem;
+}
+
+.despacho__etiqueta {
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--color-text-muted, #687276);
+}
+
+.despacho__rejilla {
+    display: grid;
+    gap: 1.5rem;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-items: start;
+}
+
+.despacho__columna {
+    display: grid;
+    gap: 1.5rem;
+}
+
+.despacho-tarjeta {
+    background: var(--color-surface, #fff);
+    border: 1px solid var(--color-border, #d9dedc);
+    border-radius: var(--radius-md, 0.65rem);
+    box-shadow: var(--shadow-card, 0 0.5rem 1.5rem rgba(20, 28, 31, 0.08));
+    padding: 1.5rem;
+}
+
+.despacho-tarjeta h2 {
+    margin: 0 0 1rem;
+    font-size: 1.2rem;
+}
+
+.despacho-calculadora {
+    display: grid;
+    gap: 1rem;
+}
+
+.despacho-calculadora label {
+    display: grid;
+    gap: 0.35rem;
+    font-weight: 600;
+}
+
+.despacho-calculadora small,
+.despacho-nota,
+.despacho-cuenta {
+    font-weight: 400;
+    font-size: 0.85rem;
+    color: var(--color-text-muted, #687276);
+}
+
+.despacho-alerta {
+    margin-bottom: 1rem;
+}
+
+.despacho-formula {
+    margin: 0 0 1rem;
+    padding: 0.75rem 1rem;
+    border-left: 4px solid var(--color-yellow, #f0a63a);
+    background: var(--color-paper, #f4f5f2);
+    font-weight: 700;
+}
+
+.despacho-lista {
+    margin: 0 0 1rem;
+    padding-left: 1.2rem;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.despacho-tabla {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 1rem;
+}
+
+.despacho-tabla th,
+.despacho-tabla td {
+    padding: 0.55rem 0.5rem;
+    border-bottom: 1px solid var(--color-border, #d9dedc);
+    text-align: left;
+    vertical-align: top;
+}
+
+.despacho-tabla td {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.despacho-tabla thead th {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--color-text-muted, #687276);
+}
+
+.despacho-tabla__total th,
+.despacho-tabla__total td {
+    font-size: 1.15rem;
+    font-weight: 800;
+    border-top: 2px solid var(--color-ink, #20292d);
+}
+
+.despacho-tabla--lista td:nth-child(n+3),
+.despacho-tabla--lista th {
+    text-align: left;
+}
+
+.despacho-tabla-scroll {
+    max-height: 26rem;
+    overflow: auto;
+}
+
+.despacho-estado {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    background: var(--color-paper, #f4f5f2);
+    border: 1px solid var(--color-border, #d9dedc);
+}
+
+.despacho-estado--entregado { background: #e3f4e8; border-color: #9bd1ab; }
+.despacho-estado--en_ruta,
+.despacho-estado--programado { background: #fff3d6; border-color: #f0c866; }
+.despacho-estado--cancelado { background: #f9e1e1; border-color: #e0a0a0; }
+
+/* Términos y condiciones */
+.documento-legal {
+    max-width: 46rem;
+    line-height: 1.7;
+}
+
+.documento-legal h2 {
+    margin: 2rem 0 0.5rem;
+    font-size: 1.25rem;
+}
+
+.documento-legal p,
+.documento-legal ul {
+    margin: 0 0 1rem;
+}
+
+.documento-legal ul {
+    padding-left: 1.25rem;
+}
+
+.pagina-legal__fecha,
+.pagina-legal__pie {
+    color: var(--color-text-muted, #687276);
+    font-size: 0.9rem;
+}
+
+.pagina-legal__pie {
+    max-width: 46rem;
+    margin-top: 2.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--color-border, #d9dedc);
+}
+
+@media (max-width: 860px) {
+    .despacho__rejilla {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

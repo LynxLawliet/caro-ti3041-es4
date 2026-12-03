@@ -251,6 +251,16 @@
                     </div>
                 </fieldset>
 
+                <fieldset class="admin-grupo">
+                    <legend>Términos y condiciones</legend>
+                    <div class="admin-fields">
+                        <label class="campo-ancho">Texto completo (se muestra en la página <a href="{% url 'terminos' %}" target="_blank" rel="noopener">Términos y condiciones</a>)
+                            <textarea name="terminos_texto" rows="16" required>{{ contenido.terminos_texto }}</textarea>
+                        </label>
+                        <p class="campo-ancho admin-ayuda">Formato: <code>## Título</code> para un apartado, <code>- </code> al inicio de una línea para listas y una línea en blanco entre párrafos.</p>
+                    </div>
+                </fieldset>
+
                 <div class="admin-form__acciones">
                     <button class="button button--primary" type="submit">Guardar textos</button>
                 </div>
