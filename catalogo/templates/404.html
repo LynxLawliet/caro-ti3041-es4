@@ -1,0 +1,21 @@
+{% extends 'catalogo/base.html' %}
+{% load static %}
+
+{% block title %}Página no encontrada | {{ contenido.marca }}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'catalogo/css/error.css' %}?v=1.0">
+{% endblock %}
+
+{% block content %}
+<section class="pagina-error contenedor" aria-labelledby="error-titulo">
+    <p class="pagina-error__codigo" aria-hidden="true">404</p>
+    <h1 id="error-titulo">Página no encontrada</h1>
+    <p class="pagina-error__texto">La dirección que buscas no existe o el producto ya no está disponible en la ferretería.</p>
+    <div class="pagina-error__acciones">
+        <a class="boton-detalle" href="{% url 'inicio' %}">Volver al inicio</a>
+        <a class="boton-secundario-home" href="{% url 'lista' %}">Ver el catálogo</a>
+        <a class="boton-secundario-home" href="{% url 'contacto' %}">Contactar atención técnica</a>
+    </div>
+</section>
+{% endblock %}

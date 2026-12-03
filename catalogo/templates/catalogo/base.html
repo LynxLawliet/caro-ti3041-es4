@@ -5,6 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#20292d">
+    <meta name="description" content="{% block meta_descripcion %}{{ contenido.marca }}: catálogo técnico de herramientas y materiales de ferretería, cotización en línea y asesoría para tu obra.{% endblock %}">
+    <link rel="icon" href="{% static 'catalogo/img/logo-caro-kahn.jpg' %}">
     <title>{% block title %}{{ contenido.marca }} | Catálogo y Cotizaciones{% endblock %}</title>
     <link rel="stylesheet" href="{% static 'catalogo/css/base.css' %}?v=2.4">
     {% block extra_css %}{% endblock %}

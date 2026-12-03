@@ -1,0 +1,30 @@
+/* Páginas de error (404). Reutiliza los botones de home.css. */
+.pagina-error {
+    max-width: 40rem;
+    padding: 4rem 1rem;
+    text-align: center;
+}
+
+.pagina-error__codigo {
+    margin: 0;
+    font-size: clamp(4rem, 14vw, 7rem);
+    font-weight: 800;
+    line-height: 1;
+    color: var(--color-accent, #f0a63a);
+}
+
+.pagina-error h1 {
+    margin: 0.5rem 0;
+}
+
+.pagina-error__texto {
+    margin: 0 auto 1.5rem;
+    color: var(--color-text-muted, #5c6b72);
+}
+
+.pagina-error__acciones {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.75rem;
+}

@@ -1286,3 +1286,154 @@ class ApiProductosLecturaTests(TestCase):
         self.assertFalse(serializer.is_valid())
         self.assertEqual(set(serializer.errors), {'nombre', 'categoria', 'precio', 'stock'})
 
+
+
+class ApiProductosEscrituraTests(TestCase):
+    """Etapa 2: POST, PUT, PATCH y DELETE de la API REST (400 si los datos son inválidos)."""
+
+    def setUp(self):
+        self.categoria = Categoria.objects.create(nombre="Categoría Escritura")
+        self.producto = Producto.objects.create(
+            nombre="Martillo API", categoria=self.categoria, precio=8990, stock=10,
+        )
+        self.url_lista = '/api/productos/'
+        self.url_detalle = f'/api/productos/{self.producto.pk}/'
+        self.datos_validos = {
+            'nombre': 'Sierra circular',
+            'categoria': 'Categoría Escritura',
+            'precio': 59990,
+            'stock': 4,
+        }
+
+    def _json(self, metodo, url, datos):
+        return getattr(self.client, metodo)(url, data=datos, content_type='application/json')
+
+    # --- POST ---
+    def test_post_valido_crea_producto_y_responde_201(self):
+        cantidad = Producto.objects.count()
+        response = self._json('post', self.url_lista, self.datos_validos)
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(Producto.objects.count(), cantidad + 1)
+        datos = response.json()
+        self.assertEqual(datos['nombre'], 'Sierra circular')
+        self.assertEqual(datos['categoria'], 'Categoría Escritura')
+        self.assertIn('id', datos)
+
+    def test_post_invalido_responde_400_con_errores_por_campo_y_no_crea(self):
+        cantidad = Producto.objects.count()
+        response = self._json('post', self.url_lista, {
+            'nombre': ' a ', 'categoria': 'No existe', 'precio': -1, 'stock': -5,
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'nombre', 'categoria', 'precio', 'stock'})
+        self.assertEqual(Producto.objects.count(), cantidad)
+
+    def test_post_sin_campos_obligatorios_responde_400(self):
+        response = self._json('post', self.url_lista, {})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(set(response.json()), {'nombre', 'categoria', 'precio', 'stock'})
+
+    # --- PUT ---
+    def test_put_valido_reemplaza_el_producto_y_responde_200(self):
+        response = self._json('put', self.url_detalle, self.datos_validos)
+        self.assertEqual(response.status_code, 200)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.nombre, 'Sierra circular')
+        self.assertEqual(self.producto.precio, 59990)
+
+    def test_put_invalido_responde_400_y_no_modifica(self):
+        datos = dict(self.datos_validos, precio=-10)
+        response = self._json('put', self.url_detalle, datos)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('precio', response.json())
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.nombre, 'Martillo API')
+
+    def test_put_incompleto_responde_400(self):
+        response = self._json('put', self.url_detalle, {'nombre': 'Solo nombre'})
+        self.assertEqual(response.status_code, 400)
+
+    def test_put_inexistente_responde_404(self):
+        response = self._json('put', '/api/productos/999999/', self.datos_validos)
+        self.assertEqual(response.status_code, 404)
+
+    # --- PATCH ---
+    def test_patch_valido_modifica_solo_los_campos_enviados(self):
+        response = self._json('patch', self.url_detalle, {'stock': 25})
+        self.assertEqual(response.status_code, 200)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 25)
+        self.assertEqual(self.producto.nombre, 'Martillo API')
+        self.assertEqual(self.producto.precio, 8990)
+
+    def test_patch_invalido_responde_400_y_no_modifica(self):
+        response = self._json('patch', self.url_detalle, {'stock': -1})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('stock', response.json())
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 10)
+
+    def test_patch_categoria_inexistente_responde_400(self):
+        response = self._json('patch', self.url_detalle, {'categoria': 'Fantasma'})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('categoria', response.json())
+
+    def test_patch_inexistente_responde_404(self):
+        response = self._json('patch', '/api/productos/999999/', {'stock': 1})
+        self.assertEqual(response.status_code, 404)
+
+    # --- DELETE ---
+    def test_delete_elimina_el_producto_y_responde_204(self):
+        response = self.client.delete(self.url_detalle)
+        self.assertEqual(response.status_code, 204)
+        self.assertFalse(Producto.objects.filter(pk=self.producto.pk).exists())
+
+    def test_delete_inexistente_responde_404(self):
+        response = self.client.delete('/api/productos/999999/')
+        self.assertEqual(response.status_code, 404)
+
+    def test_delete_conserva_el_historial_de_pedidos(self):
+        pedido = Pedido.objects.create(nombre_cliente="Cliente API")
+        DetallePedido.objects.create(
+            pedido=pedido, producto=self.producto, nombre_producto=self.producto.nombre,
+            precio_unitario=self.producto.precio, cantidad=1,
+        )
+        self.assertEqual(self.client.delete(self.url_detalle).status_code, 204)
+        self.assertEqual(DetallePedido.objects.filter(pedido=pedido).count(), 1)
+
+
+class LandingArquitecturaTests(TestCase):
+    """Elementos de una landing completa: páginas de error propias, favicon y metadatos."""
+
+    def test_url_inexistente_muestra_pagina_404_propia_con_navegacion(self):
+        response = self.client.get('/ruta-que-no-existe/')
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, 'Página no encontrada', status_code=404)
+        self.assertContains(response, reverse('inicio'), status_code=404)
+        self.assertContains(response, reverse('lista'), status_code=404)
+        # Hereda el diseño del sitio (menú y pie de página).
+        self.assertContains(response, 'site-header', status_code=404)
+        self.assertContains(response, 'site-footer', status_code=404)
+
+    def test_producto_inexistente_muestra_pagina_404_propia(self):
+        response = self.client.get(reverse('detalle', args=[999999]))
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, 'Página no encontrada', status_code=404)
+
+    def test_api_inexistente_sigue_respondiendo_json(self):
+        response = self.client.get('/api/productos/999999/')
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response['Content-Type'], 'application/json')
+
+    def test_pagina_500_existe_y_no_depende_del_contexto_del_sitio(self):
+        from django.template.loader import get_template
+        html = get_template('500.html').render({})
+        self.assertIn('Error del servidor', html)
+        self.assertIn('href="/"', html)
+
+    def test_paginas_publicas_declaran_favicon_y_meta_descripcion(self):
+        for nombre in ('inicio', 'lista', 'contacto', 'login'):
+            with self.subTest(pagina=nombre):
+                response = self.client.get(reverse(nombre))
+                self.assertContains(response, 'rel="icon"')
+                self.assertContains(response, 'name="description"')
