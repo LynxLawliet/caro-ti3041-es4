@@ -25,3 +25,6 @@ Pipfile.lock
 # Archivos generados por extensiones del editor
 .claude/
 CLAUDE.md
+
+# Capturas generadas durante el desarrollo
+Claude outputs/
